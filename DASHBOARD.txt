@@ -1,0 +1,22 @@
+RAZZ SPOT SOLVER — 2026-12-06
+
+Product: heads-up fifth-street spot entry, full fifth-to-seventh solving,
+strategy browsing and practice. Preset ranges, rank-grid and weighted-text
+editing, Mac solves, portable node jobs and verified result import.
+
+Launch: ./run.sh, then http://127.0.0.1:8787
+Fresh installation: ./setup.sh
+
+Default storage: played policy only. Resume checkpoints are optional.
+Partial strategies remain available and are explicitly ungraded.
+
+The useful full-range K78/269 played example is retained locally.
+The old 17 mbb research reference is archived: it is a controlled 16-card
+study, not a full-deck product strategy. Neither large file enters Git.
+
+Active notes: this file, DESIGN.md and RESULTS.md.
+Old studies: research/studies.tar.gz. Old source: research/legacy-source.tar.gz.
+
+Next: use several personal board/range spots, verify their feedback and
+node workflow, then address concrete usability/performance failures.
+No new full-hand research campaign is scheduled.

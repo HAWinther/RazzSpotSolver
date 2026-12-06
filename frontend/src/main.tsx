@@ -1,0 +1,537 @@
+import React, { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import RangeEditor from "./RangeEditor";
+import Strategy from "./Strategy";
+import Practice from "./Practice";
+import {
+  api,
+  effectiveSpot,
+  Job,
+  Options,
+  qualityText,
+  ranksFromText,
+  Spot,
+} from "./types";
+import "./style.css";
+type Preset = { id: string; title: string; spot: Spot };
+const defaults: Options = {
+  iterations: 500,
+  seconds: 1800,
+  memory_mb: 10240,
+  threads: 8,
+  target_pot_fraction: 0.01,
+  keep_checkpoint: false,
+};
+function App() {
+  const [tab, setTab] = useState("Build spot"),
+    [presets, setPresets] = useState<Preset[]>([]),
+    [spot, setSpot] = useState<Spot | null>(null),
+    [title, setTitle] = useState("My fifth-street spot"),
+    [options, setOptions] = useState(defaults),
+    [jobs, setJobs] = useState<Job[]>([]),
+    [selected, setSelected] = useState(""),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false),
+    [plan, setPlan] = useState<Record<string, unknown> | null>(null),
+    [download, setDownload] = useState(""),
+    [resume, setResume] = useState<string | null>(null);
+  async function refresh() {
+    const list = await api<Job[]>("/jobs");
+    setJobs(list);
+    setSelected((s) => s || list.find((j) => j.has_policy)?.id || "");
+  }
+  useEffect(() => {
+    api<Preset[]>("/presets")
+      .then((p) => {
+        setPresets(p);
+        setSpot(p[0].spot);
+        setTitle(p[0].title);
+      })
+      .catch((e) => setError(e.message));
+    refresh().catch((e) => setError(e.message));
+    const id = setInterval(() => refresh().catch(() => {}), 2000);
+    return () => clearInterval(id);
+  }, []);
+  async function work(kind: string) {
+    if (!spot) return;
+    setBusy(true);
+    setError("");
+    try {
+      const body = {
+        title,
+        spot: effectiveSpot(spot),
+        options,
+        resume_job: resume,
+      };
+      if (kind === "plan") setPlan(await api("/plan", body));
+      else if (kind === "node") {
+        const d = await api<{ download: string }>("/node-jobs", body);
+        setDownload(d.download);
+        await refresh();
+      } else {
+        const j = await api<Job>("/jobs", body);
+        setSelected(j.id);
+        setTab("Library");
+        await refresh();
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function upload(file?: File) {
+    if (!file) return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/import", {
+        method: "POST",
+        body: file,
+      });
+      const data = await response.json();
+      if (!response.ok) throw Error(data.detail);
+      setSelected(data.id);
+      setTab("Library");
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const job = jobs.find((j) => j.id === selected),
+    usable = job?.has_policy;
+  return (
+    <>
+      <header>
+        <div>
+          <span className="eyebrow">RAZZ / HEADS-UP</span>
+          <h1>Spot solver</h1>
+          <p>
+            Build a fifth-street spot. Solve through seventh. Practise the
+            strategy.
+          </p>
+        </div>
+        <span className="badge">Local & node</span>
+      </header>
+      <nav>
+        {["Build spot", "Library", "Strategy", "Practise"].map((t) => (
+          <button
+            className={tab === t ? "active" : ""}
+            key={t}
+            onClick={() => setTab(t)}
+          >
+            {t}
+          </button>
+        ))}
+      </nav>
+      <main>
+        {error && (
+          <div className="error" role="alert">
+            {error}
+            <button onClick={() => setError("")}>Dismiss</button>
+          </div>
+        )}
+        {tab === "Build spot" && spot && (
+          <>
+            <section className="panel">
+              <h2>Set up the game</h2>
+              <p className="subtle">
+                Heads-up, fifth-street start; two hidden ranks and three exposed
+                ranks per seat. Ranges are weights per physical combination of
+                each rank pair. Suits do not affect this conditional game.
+              </p>
+              <div className="row wrap">
+                <label>
+                  Preset
+                  <select
+                    aria-label="Preset"
+                    defaultValue="quick"
+                    onChange={(e) => {
+                      const p = presets.find((p) => p.id === e.target.value)!;
+                      setSpot(structuredClone(p.spot));
+                      setTitle(p.title);
+                      setPlan(null);
+                      setResume(null);
+                    }}
+                  >
+                    {presets.map((p) => (
+                      <option value={p.id} key={p.id}>
+                        {p.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Spot name
+                  <input
+                    value={title}
+                    maxLength={120}
+                    onChange={(e) => setTitle(e.target.value)}
+                  />
+                </label>
+              </div>
+              <div className="row wrap">
+                {spot.boards.map((b, i) => (
+                  <label key={i}>
+                    Seat {i + 1} exposed ranks
+                    <input
+                      aria-label={`Seat ${i + 1} board`}
+                      value={b.join("")}
+                      onChange={(e) =>
+                        setSpot({
+                          ...spot,
+                          boards: spot.boards.map((v, k) =>
+                            k === i ? ranksFromText(e.target.value) : v,
+                          ),
+                        })
+                      }
+                    />
+                  </label>
+                ))}
+                <label>
+                  Known dead ranks
+                  <input
+                    value={spot.dead.join("")}
+                    onChange={(e) =>
+                      setSpot({ ...spot, dead: ranksFromText(e.target.value) })
+                    }
+                  />
+                </label>
+              </div>
+              <div className="row wrap">
+                {spot.paid.map((v, i) => (
+                  <label key={i}>
+                    Seat {i + 1} committed chips
+                    <input
+                      type="number"
+                      min="0"
+                      value={v}
+                      onChange={(e) =>
+                        setSpot({
+                          ...spot,
+                          paid: spot.paid.map((p, k) =>
+                            i === k ? Number(e.target.value) : p,
+                          ),
+                        })
+                      }
+                    />
+                  </label>
+                ))}
+                <label>
+                  Big bet
+                  <input
+                    type="number"
+                    min="2"
+                    value={spot.bet}
+                    onChange={(e) =>
+                      setSpot({ ...spot, bet: Number(e.target.value) })
+                    }
+                  />
+                </label>
+                <label>
+                  Bets per street
+                  <select
+                    value={spot.bet_cap}
+                    onChange={(e) =>
+                      setSpot({ ...spot, bet_cap: Number(e.target.value) })
+                    }
+                  >
+                    {[1, 2, 3, 4].map((n) => (
+                      <option key={n}>{n}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <p>
+                Starting pot: {spot.paid.reduce((a, b) => a + b, 0)} chips.
+                Current street starts with no outstanding bet.
+              </p>
+              {resume && (
+                <p className="callout">
+                  Resuming saved iterations in a new solve. Keep the game
+                  unchanged.
+                </p>
+              )}
+            </section>
+            <div className="range-columns">
+              {[0, 1].map((seat) => (
+                <RangeEditor
+                  key={seat}
+                  seat={seat}
+                  range={spot.ranges[seat]}
+                  spot={spot}
+                  onChange={(range) =>
+                    setSpot({
+                      ...spot,
+                      ranges: spot.ranges.map((r, i) =>
+                        i === seat ? range : r,
+                      ),
+                    })
+                  }
+                />
+              ))}
+            </div>
+            <section className="panel">
+              <h2>Solve budget</h2>
+              <div className="row wrap">
+                {(
+                  ["threads", "iterations", "seconds", "memory_mb"] as const
+                ).map((k) => (
+                  <label key={k}>
+                    {
+                      {
+                        threads: "Threads",
+                        iterations: "Maximum iterations",
+                        seconds: "Time budget (seconds)",
+                        memory_mb: "Memory budget (MiB)",
+                      }[k]
+                    }
+                    <input
+                      type="number"
+                      min="1"
+                      value={options[k]}
+                      onChange={(e) =>
+                        setOptions({ ...options, [k]: Number(e.target.value) })
+                      }
+                    />
+                  </label>
+                ))}
+                <label>
+                  Target (% starting pot)
+                  <input
+                    type="number"
+                    min=".001"
+                    max="1"
+                    step=".1"
+                    value={options.target_pot_fraction * 100}
+                    onChange={(e) =>
+                      setOptions({
+                        ...options,
+                        target_pot_fraction: Number(e.target.value) / 100,
+                      })
+                    }
+                  />
+                </label>
+              </div>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={options.keep_checkpoint}
+                  onChange={(e) =>
+                    setOptions({
+                      ...options,
+                      keep_checkpoint: e.target.checked,
+                    })
+                  }
+                />
+                Keep a resumable checkpoint (can use several GB)
+              </label>
+              <p className="subtle">
+                Policy-only storage is the default. Full ranges with a four-bet
+                cap need about 7–10 GiB RAM. A stopped solve saves its last
+                completed iteration; incomplete strategies remain ungraded.
+              </p>
+              <div className="row wrap">
+                <button disabled={busy} onClick={() => work("plan")}>
+                  Estimate resources
+                </button>
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => work("mac")}
+                >
+                  Solve on this Mac
+                </button>
+                <button disabled={busy} onClick={() => work("node")}>
+                  Download node job
+                </button>
+              </div>
+              {busy && <p role="status">Preparing…</p>}
+              {plan && (
+                <p className="callout">
+                  {Number(plan.information_sets).toLocaleString()} information
+                  sets · numeric tables{" "}
+                  {(Number(plan.numeric_table_bytes) / 1024 ** 3).toFixed(2)}{" "}
+                  GiB · recommended {String(plan.recommended_memory_mb)} MiB.{" "}
+                  {plan.fits_selected_memory
+                    ? "Fits selected budget."
+                    : "Increase the selected memory budget."}
+                </p>
+              )}
+              {download && (
+                <div className="callout">
+                  <a href={download}>Download source + spot bundle</a>
+                  <p>
+                    On the node, extract into an empty folder and run{" "}
+                    <code>bash run-node.sh 32</code>. Copy{" "}
+                    <code>results/spot-result.tar.gz</code> back and import it
+                    in the Library. Requires CMake, C++17, zlib and Python
+                    3.11+.
+                  </p>
+                </div>
+              )}
+            </section>
+          </>
+        )}
+        {tab === "Library" && (
+          <section className="panel">
+            <div className="row between">
+              <h2>Saved spots</h2>
+              <label className="upload">
+                Import node result
+                <input
+                  type="file"
+                  accept=".gz,.tgz"
+                  disabled={busy}
+                  onChange={(e) => upload(e.target.files?.[0])}
+                />
+              </label>
+            </div>
+            {jobs.length === 0 && (
+              <p>No saved solves yet. Start with the quick example.</p>
+            )}
+            {jobs.map((j) => (
+              <article className="job" key={j.id}>
+                <div className="row between">
+                  <h3>{j.title}</h3>
+                  <span className="badge">
+                    {j.status} · {j.location}
+                  </span>
+                </div>
+                <p>
+                  {j.spot.boards.map((b) => b.join("")).join(" / ")} ·{" "}
+                  {qualityText(j.result?.quality || j.progress?.latest_quality)}
+                </p>
+                <p className="subtle">
+                  {j.result?.iterations ?? j.progress?.iterations ?? 0}{" "}
+                  iterations · {j.progress?.state || ""} ·{" "}
+                  {(j.bytes / 1024 ** 2).toFixed(1)} MiB saved
+                </p>
+                {j.error && <p className="error">{j.error}</p>}
+                <div className="row wrap">
+                  {j.has_policy && (
+                    <>
+                      <button
+                        onClick={() => {
+                          setSelected(j.id);
+                          setTab("Strategy");
+                        }}
+                      >
+                        Browse strategy
+                      </button>
+                      <button
+                        className="primary"
+                        onClick={() => {
+                          setSelected(j.id);
+                          setTab("Practise");
+                        }}
+                      >
+                        Practise
+                      </button>
+                    </>
+                  )}
+                  <button
+                    onClick={() => {
+                      setSpot(structuredClone(j.spot));
+                      setTitle(j.title + " copy");
+                      setResume(null);
+                      setTab("Build spot");
+                    }}
+                  >
+                    Use this setup
+                  </button>
+                  {j.can_resume && (
+                    <button
+                      onClick={() => {
+                        setSpot(structuredClone(j.spot));
+                        setTitle(j.title + " continued");
+                        setOptions(j.options);
+                        setResume(j.id);
+                        setTab("Build spot");
+                      }}
+                    >
+                      Continue iterations
+                    </button>
+                  )}
+                  {j.status === "running" ? (
+                    <button
+                      onClick={() =>
+                        api(`/jobs/${j.id}/stop`, {})
+                          .then(refresh)
+                          .catch((e) => setError(e.message))
+                      }
+                    >
+                      Stop and save
+                    </button>
+                  ) : (
+                    <button
+                      className="danger"
+                      onClick={async () => {
+                        if (
+                          confirm("Delete this saved solve and its policy?")
+                        ) {
+                          try {
+                            await api(`/jobs/${j.id}`, {}, "DELETE");
+                            await refresh();
+                          } catch (e) {
+                            setError((e as Error).message);
+                          }
+                        }
+                      }}
+                    >
+                      Delete
+                    </button>
+                  )}
+                </div>
+              </article>
+            ))}
+          </section>
+        )}
+        {(tab === "Strategy" || tab === "Practise") && (
+          <>
+            <div className="panel compact">
+              <label>
+                Saved strategy
+                <select
+                  value={selected}
+                  onChange={(e) => setSelected(e.target.value)}
+                >
+                  <option value="">Select a solved spot</option>
+                  {jobs
+                    .filter((j) => j.has_policy)
+                    .map((j) => (
+                      <option key={j.id} value={j.id}>
+                        {j.title}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            </div>
+            {job && usable ? (
+              tab === "Strategy" ? (
+                <Strategy key={job.id} job={job} />
+              ) : (
+                <Practice key={job.id} job={job} />
+              )
+            ) : (
+              <section className="panel">
+                Select a saved strategy, or solve a spot first.
+              </section>
+            )}
+          </>
+        )}
+        <footer>
+          Conditional HU analysis · exact rank chance and best-response
+          measurement · no full-hand or multiway equilibrium claim.
+        </footer>
+      </main>
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>,
+);

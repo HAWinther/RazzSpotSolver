@@ -1,0 +1,148 @@
+export const RANKS = "A23456789TJQK".split("");
+export type Holding = { ranks: string[]; weight: number };
+export type Range = Holding[] | null;
+export type Spot = {
+  game: string;
+  boards: string[][];
+  dead: string[];
+  ranges: Range[];
+  paid: number[];
+  bet: number;
+  bet_cap: number;
+};
+export type Options = {
+  iterations: number;
+  seconds: number;
+  memory_mb: number;
+  threads: number;
+  target_pot_fraction: number;
+  keep_checkpoint: boolean;
+};
+export type Quality = {
+  exploitability_chips: number;
+  exploitability_mbb: number;
+  exploitability_percent_starting_pot: number;
+  meets_tolerance?: boolean;
+};
+export type Job = {
+  id: string;
+  title: string;
+  spot: Spot;
+  options: Options;
+  status: string;
+  location: string;
+  created: number;
+  has_policy: boolean;
+  can_resume: boolean;
+  bytes: number;
+  error?: string;
+  result?: {
+    quality: Quality;
+    iterations: number;
+    elapsed_wall_seconds?: number;
+  };
+  progress?: {
+    state: string;
+    iterations: number;
+    elapsed_wall_seconds?: number;
+    latest_quality?: Quality;
+  };
+};
+export type StrategyRow = {
+  holding: string[];
+  seventh: string | null;
+  covered: boolean;
+  probabilities: number[];
+};
+export type Browse = {
+  history: string;
+  street: number;
+  actor: number;
+  terminal: boolean;
+  needs_sixth?: boolean;
+  draws: string[][];
+  actions: string[];
+  rows: StrategyRow[];
+};
+export type View = {
+  hero: number;
+  street: number;
+  actor: number;
+  terminal: boolean;
+  pot: number;
+  actions: string[];
+  history: string;
+  utility?: number[];
+  seats: {
+    seat: number;
+    cards: (string | null)[];
+    folded: boolean;
+    paid: number;
+  }[];
+};
+export type Advice = {
+  graded: boolean;
+  note: string;
+  local_regret: number;
+  chosen_action?: string;
+  policy: { actions: string[]; probabilities: number[] };
+  actions: { action: string; ev: number; estimated_loss: number }[];
+};
+export type Session = {
+  id: string;
+  job_id: string;
+  revision: number;
+  view: View;
+  last_feedback: Advice | null;
+};
+export async function api<T>(
+  path: string,
+  body?: unknown,
+  method = "POST",
+): Promise<T> {
+  const response = await fetch(
+    "/api" + path,
+    body === undefined
+      ? undefined
+      : {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+  );
+  const data = await response.json();
+  if (!response.ok)
+    throw new Error(
+      typeof data.detail === "string"
+        ? data.detail
+        : JSON.stringify(data.detail),
+    );
+  return data;
+}
+export const actionLabel = (s: string) => s.replaceAll("_", " ");
+export const qualityText = (q?: Quality) =>
+  q
+    ? `${q.exploitability_percent_starting_pot.toFixed(3)}% pot · ${q.exploitability_mbb.toFixed(2)} mbb`
+    : "Not measured yet";
+export const ranksFromText = (s: string) =>
+  s
+    .toUpperCase()
+    .replaceAll("10", "T")
+    .replace(/[\s,;/]+/g, "")
+    .split("");
+export function ways(pair: string[], spot: Spot) {
+  const known = [...spot.boards.flat(), ...spot.dead];
+  const a = 4 - known.filter((x) => x === pair[0]).length;
+  const b = 4 - known.filter((x) => x === pair[1]).length;
+  return pair[0] === pair[1] ? (a * (a - 1)) / 2 : a * b;
+}
+export function effectiveSpot(spot: Spot): Spot {
+  return {
+    ...spot,
+    ranges: spot.ranges.map((r) =>
+      r === null
+        ? null
+        : r.filter((h) => h.weight > 0 && ways(h.ranks, spot) > 0),
+    ),
+  };
+}

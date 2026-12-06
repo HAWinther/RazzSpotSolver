@@ -1,0 +1,51 @@
+{
+  "spot": {
+    "game": "rank-hu-fifth-v1",
+    "boards": [
+      [
+        "K",
+        "7",
+        "8"
+      ],
+      [
+        "2",
+        "6",
+        "9"
+      ]
+    ],
+    "ranges": [
+      [
+        {
+          "ranks": [
+            "A",
+            "3"
+          ],
+          "weight": 1
+        }
+      ],
+      [
+        {
+          "ranks": [
+            "A",
+            "4"
+          ],
+          "weight": 1
+        }
+      ]
+    ],
+    "paid": [
+      9,
+      9
+    ],
+    "bet": 8,
+    "bet_cap": 1
+  },
+  "output": "example-result.json",
+  "policy": "example-policy.razz",
+  "iterations": 200,
+  "seconds": 120,
+  "memory_mb": 1024,
+  "threads": 2,
+  "check_every": 25,
+  "target_pot_fraction": 0.01
+}
