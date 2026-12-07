@@ -1,4 +1,4 @@
-RAZZ SPOT SOLVER — 2026-12-06
+RAZZ SPOT SOLVER — 2026-12-07
 
 Product: heads-up fifth-street spot entry, full fifth-to-seventh solving,
 strategy browsing and practice. Preset ranges, rank-grid and weighted-text
@@ -17,6 +17,9 @@ study, not a full-deck product strategy. Neither large file enters Git.
 Active notes: this file, DESIGN.md and RESULTS.md.
 Old studies: research/studies.tar.gz. Old source: research/legacy-source.tar.gz.
 
-Next: use several personal board/range spots, verify their feedback and
-node workflow, then address concrete usability/performance failures.
+Plan: PLAN_2026-12-07.txt — hand reviewer, with assumption-based early ranges.
+Phase 1 correctness guard complete: all 15 tests pass; a one-line card-removal
+mutation in a disposable copy fails all three physical-reference guards.
+Next: phase 2, third/fourth hand entry and range propagation.
+Phase 0: baseline tagged v1.0-spot-solver; private remote/push awaits its URL.
 No new full-hand research campaign is scheduled.

@@ -32,3 +32,32 @@ Reduced the project from roughly 58 GiB to roughly 2.5 GiB. Removed redundant tr
 ### Remaining boundaries and next steps
 
 Root entry currently starts on fifth street with no outstanding bet. Direct sixth/seventh root entry, third/fourth street, full-hand GTO and multiway solving are not shipped. Next: test personal spots, validate the node bundle on the actual node, and refine the product around concrete failures. Preserve the proven conditional engine while doing this.
+
+
+## 2026-12-07 — hand-reviewer plan, phase 1 correctness guard
+
+Restored independent checks from the archived test_fifth.py, test_rank_native.py
+and test_fifth_raises.py designs. The standalone Python oracle enumerates actual
+suited hole deals and every ordered four-card runout, rebuilds betting rules,
+evaluates all five-card showdown subsets, and selects one BR action per actual
+observation. It calls no native payoff, chance, betting or hand evaluator.
+A test-only C++ harness exposes the unchanged shipped numerical engine's average
+policy, quality and betting tree; it supplies no reference calculations.
+
+Eight cases verify both BRs and self-play value (uniform and trained weighted
+ranges, caps one/two), a strictly stronger intentionally clairvoyant response
+that sees its own seventh card before it is dealt, and analytic wheel/wheel
+four-bet prices, cap and split-pot values with equal and unequal contributions.
+The full suite passes: **15 passed** (including the seven product integration
+checks and source-only node build/solve/import).
+
+The repeatable scripts/check_card_removal_guard.py copies engine/vendor into a
+temporary directory, changes exactly one denominator from n*(n-1) to n*n,
+builds that copy, and confirms all three physical-reference cases fail numeric
+assertions. No production source is changed; temporary mutation files are
+removed. This verifies the guard detects missing seventh-card removal.
+
+Phase 0 baseline tag: v1.0-spot-solver at 39f7df2. No remote existed and no
+GitHub CLI was installed; a private repository URL has been requested. Nothing
+has been pushed. Full-hand research remains parked. Phase 2 will propagate
+user assumptions, without claiming early-street equilibrium play.

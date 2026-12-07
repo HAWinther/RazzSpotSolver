@@ -1,0 +1,86 @@
+PLAN: FROM SPOT SOLVER TO HAND REVIEWER
+7 December 2026
+
+GOAL
+Enter a real hand from third street, get exact fifth-to-seventh-street
+solutions, and review any decision from fifth street on. Third/fourth-street
+ranges are the user's stated assumptions; fifth to seventh street are solved
+exactly. No solving of third/fourth street, no multiway, no full-hand GTO.
+
+Every phase ends with: tests green, commit, tag.
+
+PHASE 0 - HOUSEKEEPING (1/2 hour)
+- Add a private remote and push. Tag the current commit v1.0-spot-solver.
+
+PHASE 1 - CORRECTNESS GUARD (1/2-1 day)
+Restore three independent tests from research/legacy-source.tar.gz:
+- Physical-world best response agrees with the rank solver on a small spot
+  (<=3 holdings per seat, every physical deal enumerated).
+- Analytic wheel-vs-wheel four-bet case: exact prices, cap and split pot.
+- A deliberately clairvoyant response (sees the seventh card early) must give
+  a different value.
+Accept: deliberately breaking one line of card removal or reveal timing
+makes at least one test fail. Then revert the break.
+
+PHASE 2 - HAND ENTRY FROM THIRD STREET + RANGE PROPAGATION (3-4 days)
+Inputs:
+- Stakes: ante, bring-in, small bet, big bet, cap.
+- Doors with suits (for the bring-in), fourth- and fifth-street up-cards,
+  optional dead cards (e.g. other players' folded up-cards).
+- Third/fourth-street action line, chosen from the legal sequences in game.h.
+- Per player: a starting-range rule and a filter per action taken.
+Starting-range rules (over hole-rank pairs, given the door):
+  any; three-card X or better (X = 6..T); custom grid.
+Action filters (applied to hole pair + board visible at that time):
+  e.g. "continues on fourth with: four-card X or better / three unpaired low
+  cards / anything"; keep-probability 0..1.
+Propagation:
+  weight(h) = start(h) * physical combos(h | all known cards) * product of
+  filters along the line.
+  Output: the existing fifth-street spot format. The committed chips ("paid")
+  are computed from the line and stakes, no longer typed in.
+UI: show propagated ranges in the existing grid, editable, labelled
+"assumption-based ranges".
+Code: Python backend module (ranges.py) + frontend hand-entry form. Engine
+unchanged.
+Tests:
+- paid amounts match game.h for every third/fourth line (bring-in,
+  completion, raises, cap);
+- combination counts match brute-force physical enumeration;
+- a propagated spot solves through the existing pipeline.
+Accept: enter a hand from third street and get a solvable fifth-street spot
+whose ranges and pot match a hand calculation.
+
+PHASE 3 - SIXTH/SEVENTH-STREET ROOTS AND FACING A BET (3-5 days)
+a) Root with a bet or raise outstanding on fifth street (tree change in the
+   rank_fifth build).
+b) Sixth-street root: reuse the existing subtree extraction (the
+   context/root constructor in rank_fifth.h).
+c) Seventh-street root: hidden hole pair + private seventh card per player.
+   Seventh-street solves are seconds.
+Extend range propagation to fifth/sixth-street actions with the same filters.
+Tests:
+- Consistency: take a solved fifth-street game, extract the reach-weighted
+  ranges at a sixth-street node, solve from a sixth-street root with them;
+  values must match the original subtree within solve tolerance.
+- Physical best-response agreement on small spots, as in phase 1.
+Accept: review a hand at any street from fifth to seventh, facing any action.
+
+PHASE 4 - AGGREGATE VIEW BY HAND CLASS (1-2 days)
+Classes per street: made 6/7/8/9-low, worse made, four to a 6/7/8, paired,
+bricked. At each strategy node: range-weighted action frequencies and
+average EV per class. Add to Strategy.tsx.
+Test: class frequencies sum to node frequencies.
+
+PHASE 5 - DOGFOOD (1 week, alongside use)
+- Enter 10 real hands across streets; log every friction or failure in
+  FEEDBACK.txt.
+- Record solve time and memory per spot on the Mac and on the node.
+- Fix the top three problems. Decide on pack size, presets and the
+  razz_explorer range source from what actually hurt.
+
+OUT OF SCOPE
+Solving third/fourth street, multiway, full-hand GTO. razz_explorer only as
+an optional later range source, and only after its quality is measured.
+
+TOTAL: about 2.5-3 weeks.

@@ -63,3 +63,15 @@ RAZZ_WORKSPACE=/tmp/razz-browser-test RAZZ_PORT=8788 ./run.sh
 `RAZZ_WORKSPACE` relocates saved jobs; `RAZZ_ENGINE` overrides the native executable. Policies, checkpoints, builds and dependencies are ignored by Git. The app binds only to loopback and is intended for one trusted local user.
 
 Project status: [DASHBOARD.txt](DASHBOARD.txt). Architecture: [DESIGN.md](DESIGN.md). Measurements and cleanup: [RESULTS.md](RESULTS.md).
+
+
+Independent numerical guards live in tests/test_correctness.py. They compile a
+small test-only harness against the production headers and compare it with a
+pure Python physical-deal oracle. To verify mutation sensitivity explicitly:
+
+```sh
+.venv/bin/python scripts/check_card_removal_guard.py
+```
+
+The mutation runs only in a disposable copy; it must fail all three physical
+reference comparisons. The production headers are left unchanged.
