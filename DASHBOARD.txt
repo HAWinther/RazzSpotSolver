@@ -20,6 +20,10 @@ Old studies: research/studies.tar.gz. Old source: research/legacy-source.tar.gz.
 Plan: PLAN_2026-12-07.txt — hand reviewer, with assumption-based early ranges.
 Phase 1 correctness guard complete: all 15 tests pass; a one-line card-removal
 mutation in a disposable copy fails all three physical-reference guards.
-Next: phase 2, third/fourth hand entry and range propagation.
+Phase 2 complete: Enter hand -> legal third/fourth action line -> computed pot
+and assumption-based ranges -> existing fifth-street solver, browser and trainer.
+Validation: 44 Python tests, 3 browser tests, frontend type-check/build pass.
+Native numerical engine unchanged. Contributions cover the two entered players.
+Next: phase 3, outstanding bets and direct sixth/seventh roots.
 Phase 0: baseline tagged v1.0-spot-solver; private remote/push awaits its URL.
 No new full-hand research campaign is scheduled.

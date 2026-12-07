@@ -27,6 +27,7 @@ export type Quality = {
 export type Job = {
   id: string;
   title: string;
+  range_note?: string;
   spot: Spot;
   options: Options;
   status: string;

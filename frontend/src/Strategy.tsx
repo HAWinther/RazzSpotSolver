@@ -39,6 +39,7 @@ export default function Strategy({ job }: { job: Job }) {
           <p className="subtle">
             Saved played policy · {qualityText(job.result?.quality)}
           </p>
+          {job.range_note && <p className="subtle">{job.range_note}</p>}
         </div>
         <button
           onClick={() => {

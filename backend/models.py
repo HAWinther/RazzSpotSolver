@@ -22,6 +22,9 @@ class SolveInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     title: str = Field(default="Razz spot", min_length=1, max_length=120)
     spot: dict[str, Any]
+    range_note: str = Field(
+        default="User-specified conditional analysis ranges.", max_length=300
+    )
     options: Options = Field(default_factory=Options)
     resume_job: str | None = None
 

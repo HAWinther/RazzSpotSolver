@@ -41,7 +41,7 @@ def native_request(job: dict) -> dict:
         output=str(directory / "result.json"),
         policy=str(directory / "policy.razz"),
         title=job["title"],
-        range_note="User-specified conditional analysis ranges.",
+        range_note=job.get("range_note", "User-specified conditional analysis ranges."),
         check_every=25,
         **{
             k: options[k]
@@ -92,6 +92,7 @@ def new_job(body: SolveInput, where: str) -> dict:
     job = dict(
         id=str(uuid.uuid4()),
         title=body.title,
+        range_note=body.range_note,
         spot=normalize_spot(body.spot),
         options=body.options.model_dump(),
         resume_job=body.resume_job,
@@ -247,6 +248,7 @@ def import_bundle(path: Path) -> dict:
         job = dict(
             id=directory.name,
             title=request.get("title", "Node result"),
+            range_note=metadata["range_note"],
             spot=spot,
             options=options_from_request(request),
             status="ready" if metadata["quality"]["meets_tolerance"] else "partial",

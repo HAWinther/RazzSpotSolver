@@ -21,6 +21,7 @@ from . import jobs
 from .engine import CLIENT
 from .models import SolveInput
 from .presets import presets
+from .ranges import HandInput, hand_state, propagate
 from .store import ROOT, WORKSPACE, atomic_json, get_job, job_dir, list_jobs
 
 
@@ -111,6 +112,16 @@ def health():
 @app.get("/api/presets")
 def get_presets():
     return presets()
+
+
+@app.post("/api/hand/state")
+def early_hand_state(body: HandInput):
+    return hand_state(body)
+
+
+@app.post("/api/hand/propagate")
+def propagate_hand(body: HandInput):
+    return propagate(body)
 
 
 @app.post("/api/plan")

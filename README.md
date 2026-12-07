@@ -21,6 +21,29 @@ Open http://127.0.0.1:8787. Start with **Quick full-deck example · narrow range
 - Estimate resources before a large solve. The default saves only the played policy; enable a resumable checkpoint only when needed. Full-range four-bet games can need roughly 7–10 GiB RAM.
 - A stopped/time-limited solve saves the last completed iteration where possible. Final measurement and policy writing can take extra time. Partial policies are labelled and do not receive trainer grades.
 
+## Enter a hand from third street
+
+Use **Enter hand** to set integer chip stakes, both players' suited door/fourth/fifth
+cards, and optional suited dead cards. The higher door posts the bring-in, with
+suits breaking ties. Pick each action from the legal buttons; the pot and both
+players' contributions update automatically. Undo removes the last action.
+Changing cards or stakes resets the line.
+
+For each player, choose any holding, three distinct ranks making a 6–T low
+including the door, or the custom range grid. Each action can retain all holdings,
+three distinct low ranks, or four distinct low ranks, with separate keep
+probabilities for matched/unmatched holdings. Filters use only cards visible at
+that action. At fifth street, generate the ranges and choose **Use fifth-street
+spot**. Inspect/edit them in the existing grid, then solve locally or export a
+node job. The generated cards, stakes and contributions stay tied to the early
+line; use **Edit early hand** to change them.
+
+These are **assumption-based ranges**. Range weights remain per physical
+combination; the engine applies multiplicities and cross-seat removal once.
+No third/fourth strategy is solved. This entry form accounts for two players'
+contributions only; dead cards do not imply other players' antes or wagers.
+Direct sixth/seventh roots and facing-bet roots remain Phase 3 work.
+
 ## Solve on a node
 
 Choose **Download node job**, copy the archive to the node, and extract it into an empty directory. Then:

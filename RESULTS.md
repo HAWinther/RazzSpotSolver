@@ -61,3 +61,44 @@ Phase 0 baseline tag: v1.0-spot-solver at 39f7df2. No remote existed and no
 GitHub CLI was installed; a private repository URL has been requested. Nothing
 has been pushed. Full-hand research remains parked. Phase 2 will propagate
 user assumptions, without claiming early-street equilibrium play.
+
+
+## 2026-12-07 — Phase 2: early hand entry and range propagation
+
+Shipped the Enter hand tab and backend/ranges.py. Inputs include integer chip
+stakes, suited door/fourth/fifth cards, dead cards, any/three-card-6–T/custom
+starting ranges, legal third/fourth actions, and one likelihood filter per action.
+Contributions are computed from the line; generated setup fields are protected
+while the propagated ranges remain editable in the existing rank grid/text
+editor. Solve locally or export through the existing node workflow. Saved jobs
+and node imports retain the assumption label. The native engine is unchanged.
+
+Physical multiplicities are applied exactly once: the exported range weight is
+the product of the starting weight and action likelihoods, rescaled per seat.
+The preview separately calculates physical combination masses and exact joint
+marginals with cross-seat removal. Filters use the visible board at each action,
+not the known future board. Empty/incompatible ranges, duplicate cards, illegal
+lines, nonfinite probabilities, and unrepresentable relative weights fail
+explicitly; no clipping or silent mass removal is used.
+
+Acceptance example: ante 1, bring-in 1, small bet 4, big bet 8, cap 1; Ks/7c/8d
+versus 2d/6c/9h. Third: seat 1 bring-in, seat 2 complete, seat 1 call. Fourth:
+seat 2 bet, seat 1 call. Contributions are 1+4+4=9 each, pot 18. A3/A4 custom
+assumptions produce a spot solved successfully by the unchanged native engine.
+The browser test also edits a propagated weight before solving and browsing.
+
+Validation: **44 Python tests pass**, including the prior physical-deal guards,
+source-only node build/solve/import, all legal third/fourth prefixes in 12
+board/cap configurations against game.h, brute-force suited combination and
+joint-marginal agreement, action-likelihood products, reveal-timing of filters,
+invalid-input cases, and a real propagated-spot solve. **3 browser tests pass**:
+hand entry -> propagation -> editable grid -> resource plan -> solve -> strategy;
+door-suit tie/fold/undo/card-change behavior; existing manual solve -> practice.
+Frontend TypeScript checking and production build pass. Screenshots inspected.
+The isolated browser server and its test jobs use /private/tmp storage.
+
+Scope: only the two players' contributions are computed; other folded players'
+contributions are not inferred from dead cards. The current draft survives tab
+switching, but not page reload. Library keeps the converted spot and assumption
+label. Outstanding bets and direct sixth/seventh roots are next in Phase 3.
+Private remote/push remains pending the repository URL requested earlier.

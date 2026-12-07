@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import RangeEditor from "./RangeEditor";
 import Strategy from "./Strategy";
 import Practice from "./Practice";
+import HandEntry from "./HandEntry";
 import {
   api,
   effectiveSpot,
@@ -14,6 +15,9 @@ import {
 } from "./types";
 import "./style.css";
 type Preset = { id: string; title: string; spot: Spot };
+const manualRangeNote = "User-specified conditional analysis ranges.";
+const handRangeNote =
+  "Assumption-based ranges propagated from user-specified third/fourth-street actions; possibly edited.";
 const defaults: Options = {
   iterations: 500,
   seconds: 1800,
@@ -34,7 +38,9 @@ function App() {
     [busy, setBusy] = useState(false),
     [plan, setPlan] = useState<Record<string, unknown> | null>(null),
     [download, setDownload] = useState(""),
-    [resume, setResume] = useState<string | null>(null);
+    [resume, setResume] = useState<string | null>(null),
+    [handDerived, setHandDerived] = useState(false),
+    [rangeNote, setRangeNote] = useState(manualRangeNote);
   async function refresh() {
     const list = await api<Job[]>("/jobs");
     setJobs(list);
@@ -59,6 +65,7 @@ function App() {
     try {
       const body = {
         title,
+        range_note: rangeNote,
         spot: effectiveSpot(spot),
         options,
         resume_job: resume,
@@ -116,15 +123,17 @@ function App() {
         <span className="badge">Local & node</span>
       </header>
       <nav>
-        {["Build spot", "Library", "Strategy", "Practise"].map((t) => (
-          <button
-            className={tab === t ? "active" : ""}
-            key={t}
-            onClick={() => setTab(t)}
-          >
-            {t}
-          </button>
-        ))}
+        {["Build spot", "Enter hand", "Library", "Strategy", "Practise"].map(
+          (t) => (
+            <button
+              className={tab === t ? "active" : ""}
+              key={t}
+              onClick={() => setTab(t)}
+            >
+              {t}
+            </button>
+          ),
+        )}
       </nav>
       <main>
         {error && (
@@ -133,10 +142,32 @@ function App() {
             <button onClick={() => setError("")}>Dismiss</button>
           </div>
         )}
+        <div hidden={tab !== "Enter hand"}>
+          <HandEntry
+            onUse={(next) => {
+              setSpot(next);
+              setHandDerived(true);
+              setRangeNote(handRangeNote);
+              setResume(null);
+              setPlan(null);
+              setTitle("Hand review from third street");
+              setTab("Build spot");
+            }}
+          />
+        </div>
         {tab === "Build spot" && spot && (
           <>
             <section className="panel">
               <h2>Set up the game</h2>
+              {handDerived && (
+                <p className="callout">
+                  Assumption-based ranges · editable below. Cards, stakes and
+                  contributions come from the early action line.{" "}
+                  <button onClick={() => setTab("Enter hand")}>
+                    Edit early hand
+                  </button>
+                </p>
+              )}
               <p className="subtle">
                 Heads-up, fifth-street start; two hidden ranks and three exposed
                 ranks per seat. Ranges are weights per physical combination of
@@ -154,6 +185,8 @@ function App() {
                       setTitle(p.title);
                       setPlan(null);
                       setResume(null);
+                      setHandDerived(false);
+                      setRangeNote(manualRangeNote);
                     }}
                   >
                     {presets.map((p) => (
@@ -178,6 +211,7 @@ function App() {
                     Seat {i + 1} exposed ranks
                     <input
                       aria-label={`Seat ${i + 1} board`}
+                      disabled={handDerived}
                       value={b.join("")}
                       onChange={(e) =>
                         setSpot({
@@ -194,6 +228,7 @@ function App() {
                   Known dead ranks
                   <input
                     value={spot.dead.join("")}
+                    disabled={handDerived}
                     onChange={(e) =>
                       setSpot({ ...spot, dead: ranksFromText(e.target.value) })
                     }
@@ -207,6 +242,7 @@ function App() {
                     <input
                       type="number"
                       min="0"
+                      disabled={handDerived}
                       value={v}
                       onChange={(e) =>
                         setSpot({
@@ -225,6 +261,7 @@ function App() {
                     type="number"
                     min="2"
                     value={spot.bet}
+                    disabled={handDerived}
                     onChange={(e) =>
                       setSpot({ ...spot, bet: Number(e.target.value) })
                     }
@@ -234,6 +271,7 @@ function App() {
                   Bets per street
                   <select
                     value={spot.bet_cap}
+                    disabled={handDerived}
                     onChange={(e) =>
                       setSpot({ ...spot, bet_cap: Number(e.target.value) })
                     }
@@ -409,6 +447,7 @@ function App() {
                   iterations · {j.progress?.state || ""} ·{" "}
                   {(j.bytes / 1024 ** 2).toFixed(1)} MiB saved
                 </p>
+                {j.range_note && <p className="subtle">{j.range_note}</p>}
                 {j.error && <p className="error">{j.error}</p>}
                 <div className="row wrap">
                   {j.has_policy && (
@@ -436,7 +475,9 @@ function App() {
                     onClick={() => {
                       setSpot(structuredClone(j.spot));
                       setTitle(j.title + " copy");
+                      setRangeNote(j.range_note || manualRangeNote);
                       setResume(null);
+                      setHandDerived(false);
                       setTab("Build spot");
                     }}
                   >
@@ -447,6 +488,8 @@ function App() {
                       onClick={() => {
                         setSpot(structuredClone(j.spot));
                         setTitle(j.title + " continued");
+                        setHandDerived(false);
+                        setRangeNote(j.range_note || manualRangeNote);
                         setOptions(j.options);
                         setResume(j.id);
                         setTab("Build spot");

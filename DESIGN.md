@@ -27,3 +27,39 @@ Export a small source-only tar archive with a validated request and a build/run 
 Only focused source, tests, build configuration and active product documentation enter the standalone Git repository. `workspace/` contains user results. `research/` contains a compact legacy source archive, study notes/results archive, the old trainer database and one retained controlled research baseline. Both directories are excluded from Git. Production does not import legacy modules.
 
 The next product work should follow actual use: fix board/range entry, solve failures and practice feedback first. Further research, full-hand solving and multiway support require separate measured milestones.
+
+
+## Early-hand entry and assumption propagation (Phase 2)
+
+backend/ranges.py validates suited known cards, integer stakes and a HU action
+line. Its EarlyState mirrors the existing game.h third/fourth transitions, with
+bring-in/completion semantics, total-bet caps and exposed-board opening order.
+POST /api/hand/state returns only legal next actions and computed contributions;
+POST /api/hand/propagate requires a complete, non-folded prefix to fifth street.
+The native engine is unchanged.
+
+Each rank pair receives a starting weight and a product of the acting player's
+selected likelihood filters. Starting three-card low means three distinct low
+ranks including the door; action predicates count distinct ranks at or below a
+specified ceiling, using the board as it existed at that action. Explicit zero
+probabilities exclude holdings. Products are accumulated in log space and each
+seat is rescaled by one common positive constant. Relative weights below the
+native 1e-12 input contract cause an error rather than clipping or dropping mass.
+
+For a pair h, the preview reports C(h | all known cards) * w(h). The exported
+spot uses w(h), **not** C(h)*w(h), because the engine already applies the physical
+multiplicity. Exact two-seat compatible-deal counts also supply preview marginal
+probabilities; ranges are never multiplied as independent normalized marginals.
+Dead cards are fixed known physical cards; duplicates are rejected.
+
+The hand form supports any/three-card-low/custom starts and a filter for every
+recorded action. It exports the existing fifth-street spot schema. Paid amounts,
+boards and stakes remain read-only in the generated setup; propagated ranges
+remain editable. Jobs and portable node policies retain the assumption label.
+The form remains mounted when switching tabs, preserving the current draft;
+reloading the page clears that draft. The saved numerical spot and range label
+remain in the Library. Original early-hand input persistence is not added here.
+
+This is strictly a two-player contribution model. Other folded players' exposed
+cards may be dead, but their pot contributions are not inferred. Hand review at
+an outstanding bet or a direct sixth/seventh root is deferred to Phase 3.
