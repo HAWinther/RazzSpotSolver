@@ -31,6 +31,10 @@ checks pass. Source-only seventh node bundle executes and imports locally.
 Full-range river example: 1183x1183 private types, four-bet cap, 100 DCFR sweeps,
 0.342 s / 7.56 MiB on one Mac thread; played gap 0.728731% pot (16.396449 mbb).
 This river-only measurement does not predict fifth-street or full-hand times.
-Next: phase 4, range-weighted action frequencies and EV by hand class.
+Phase 4 complete: Strategy -> By hand class, actual-reach frequencies and
+on-demand action/played EVs. Exclusive classes and zero-reach semantics shown.
+Current validation: 73 Python/native tests, 7 browser tests, builds/type checks.
+Next: phase 5, enter 10 real hands, log friction/runtime/memory in FEEDBACK.txt,
+then fix the three biggest observed problems. Synthetic tests are not real hands.
 Phase 0: baseline tagged v1.0-spot-solver; private remote/push awaits its URL.
 No new full-hand research campaign is scheduled.

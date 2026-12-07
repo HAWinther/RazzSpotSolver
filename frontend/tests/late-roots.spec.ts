@@ -107,7 +107,11 @@ test("review a hand facing sixth and seventh street bets", async ({ page }) => {
       await page
         .getByLabel("Acting player’s private seventh card")
         .selectOption("T");
-      await expect(page.locator("tbody tr")).toHaveCount(1);
+      await expect(
+        page
+          .getByRole("table", { name: "Private holding strategy", exact: true })
+          .locator("tbody tr"),
+      ).toHaveCount(1);
     }
   }
   await page.screenshot({

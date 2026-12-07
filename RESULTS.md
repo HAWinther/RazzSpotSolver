@@ -171,3 +171,53 @@ full-hand quality claim. Request, curve and small played policy are retained
 locally in workspace/phase3-validation/ (ignored by Git). Full-hand research
 remains parked; no new study is queued. Next is Phase 4 hand-class aggregates,
 then real-hand dogfooding. Private backup still awaits the repository URL.
+
+
+## 2026-12-07 — Phase 4: hand-class strategy and EV view
+
+Shipped By hand class in Strategy: node-reach-weighted class shares and action
+frequencies, optional action EVs and played EV, plus node totals. Own and
+opponent saved-policy likelihoods and exact physical removal determine weights;
+raw grid rows are not averaged equally. A private-seventh selection conditions
+only the acting player's range. Undefined off-path means remain null.
+
+The display classes are exclusive: made unpaired 6-or-better/7/8/9/worse,
+four to 6-or-better/7/8 while a card remains, then paired last card/residual
+bricked. Made hands take priority; seventh has no draw classes. These are
+presentation groups, not solver buckets or a new abstraction.
+
+Compute class EVs explicitly evaluates the saved continuation, not a new solve.
+EVs are net chips including existing contributions. Action EV averages the
+forced action over every hand in the class; played EV preserves each hand's
+own action mix and its correlation with values. Moving to another node resets
+to frequency-only mode rather than initiating another expensive traversal.
+
+Validation: **73 Python/native tests and 7 browser tests pass**, plus frontend
+TypeScript/production build and native Release build. New independent tests
+check 14 class-definition cases and compare conditional physical-world weights,
+forced-action rollout EVs, played EVs and frequencies on fifth/sixth/seventh,
+including the other acting seat, action-history reach, public-sixth removal and
+private-seventh filters. Class-weighted means reconstruct node totals. At the
+controlled fifth root, two classes have shares 14/30 and 16/30 (not 50/50),
+matching physical enumeration. Copied root played EV agrees with the saved
+profile value to 1e-8. A deliberately passive profile makes a bet branch exactly
+unreached; the view reports null means, not fabricated averages. Supplying future
+cards to a fifth-street query leaves its summary unchanged.
+
+The browser test verifies class totals, on-demand numeric EVs, definitions,
+node-change behavior, and the continued raw holding table. Previous manual/hand
+entry, all late roots, node bundle build/import, practice and numerical guards
+still pass. The class-view screenshot was visually inspected.
+
+A read-only check of the retained 1183x1183 river policy returned six classes,
+class shares summing to 1.0, in about 0.076 s including first load; the subsequent
+EV response took about 0.056 s. Acting-seat played EV was 4.013945546124162 chips,
+consistent with the negative seat-zero profile value. These are illustrative
+response timings on this Mac, not new solve times or fifth-street estimates.
+No new large solve or full-hand study was run.
+
+Next is Phase 5: enter ten REAL hands, record friction/failures and Mac/node
+runtime/memory in FEEDBACK.txt, then fix the three biggest observed problems.
+Synthetic validation examples do not count as those ten hands. Original hand
+drafts still survive tab switches only; the Library saves converted spots and
+range labels. Private Git backup remains pending the repository URL.

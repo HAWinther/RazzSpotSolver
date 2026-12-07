@@ -50,6 +50,22 @@ export type Job = {
     latest_quality?: Quality;
   };
 };
+export type ClassSummary = {
+  reachable: boolean;
+  evs_computed: boolean;
+  classes: {
+    id: string;
+    label: string;
+    holding_count: number;
+    frequency: number;
+    action_frequencies: number[] | null;
+    action_evs: number[] | null;
+    policy_ev: number | null;
+  }[];
+  action_frequencies: number[] | null;
+  action_evs: number[] | null;
+  policy_ev: number | null;
+};
 export type StrategyRow = {
   holding: string[];
   seventh: string | null;
@@ -65,6 +81,7 @@ export type Browse = {
   draws: string[][];
   actions: string[];
   rows: StrategyRow[];
+  summary?: ClassSummary;
 };
 export type View = {
   hero: number;

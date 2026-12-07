@@ -13,10 +13,13 @@ export default function Strategy({ job }: { job: Job }) {
   const [history, setHistory] = useState(""),
     [sixth, setSixth] = useState<string[] | null>(null),
     [draw, setDraw] = useState(["A", "2"]),
-    [seventh, setSeventh] = useState("");
+    [seventh, setSeventh] = useState(""),
+    [evNode, setEvNode] = useState("");
   const [data, setData] = useState<Browse | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const nodeKey = JSON.stringify([job.id, history, sixth, seventh]);
+  const includeEvs = evNode === nodeKey;
   useEffect(() => {
     let live = true;
     setBusy(true);
@@ -25,6 +28,7 @@ export default function Strategy({ job }: { job: Job }) {
       history,
       sixth,
       seventh: seventh || null,
+      include_evs: includeEvs,
     })
       .then((d) => {
         if (live) setData(d);
@@ -38,7 +42,7 @@ export default function Strategy({ job }: { job: Job }) {
     return () => {
       live = false;
     };
-  }, [job.id, history, sixth, seventh]);
+  }, [job.id, history, sixth, seventh, includeEvs]);
   return (
     <section className="panel">
       <div className="row between">
@@ -59,7 +63,13 @@ export default function Strategy({ job }: { job: Job }) {
           Back to start
         </button>
       </div>
-      {busy && <p role="status">Loading and checking the saved strategy…</p>}
+      {busy && (
+        <p role="status">
+          {includeEvs
+            ? "Computing class EVs against the saved strategy…"
+            : "Loading and checking the saved strategy…"}
+        </p>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -139,12 +149,121 @@ export default function Strategy({ job }: { job: Job }) {
                   </button>
                 ))}
               </div>
+              {data.summary && (
+                <section
+                  aria-label="Hand class summary"
+                  className="class-summary"
+                >
+                  <div className="row between">
+                    <h3>By hand class</h3>
+                    <button
+                      disabled={!data.summary.reachable || includeEvs}
+                      onClick={() => setEvNode(nodeKey)}
+                    >
+                      {data.summary.evs_computed
+                        ? "Class EVs computed"
+                        : "Compute class EVs"}
+                    </button>
+                  </div>
+                  <p className="subtle">
+                    Weighted by the ranges that reach this node, with card
+                    removal.{" "}
+                    {seventh &&
+                      `Conditioned on the acting player's ${seventh} seventh card.`}{" "}
+                    EVs are net chips including committed contributions,
+                    following the saved continuation.
+                  </p>
+                  {!data.summary.reachable ? (
+                    <p className="callout">
+                      This view has zero reach under the saved strategy.
+                      Frequencies and EVs are undefined.
+                    </p>
+                  ) : (
+                    <div className="table-scroll">
+                      <table aria-label="Strategy by hand class">
+                        <thead>
+                          <tr>
+                            <th scope="col">Hand class</th>
+                            <th scope="col">Range share</th>
+                            {data.actions.map((a) => (
+                              <th scope="col" key={a}>
+                                {actionLabel(a)} · frequency / EV
+                              </th>
+                            ))}
+                            <th scope="col">Played EV (chips)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {data.summary.classes.map((group) => (
+                            <tr key={group.id}>
+                              <th scope="row">{group.label}</th>
+                              <td>{(100 * group.frequency).toFixed(1)}%</td>
+                              {data.actions.map((a, i) => (
+                                <td key={a}>
+                                  {group.action_frequencies
+                                    ? `${(100 * group.action_frequencies[i]).toFixed(1)}%`
+                                    : "—"}{" "}
+                                  /{" "}
+                                  {group.action_evs
+                                    ? group.action_evs[i].toFixed(3)
+                                    : "—"}
+                                </td>
+                              ))}
+                              <td>
+                                {group.policy_ev === null
+                                  ? "—"
+                                  : group.policy_ev.toFixed(3)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        <tfoot>
+                          <tr>
+                            <th scope="row">Node total</th>
+                            <td>100.0%</td>
+                            {data.actions.map((a, i) => (
+                              <td key={a}>
+                                {data.summary?.action_frequencies
+                                  ? `${(100 * data.summary.action_frequencies[i]).toFixed(1)}%`
+                                  : "—"}{" "}
+                                /{" "}
+                                {data.summary?.action_evs
+                                  ? data.summary.action_evs[i].toFixed(3)
+                                  : "—"}
+                              </td>
+                            ))}
+                            <td>
+                              {data.summary.policy_ev === null
+                                ? "—"
+                                : data.summary.policy_ev.toFixed(3)}
+                            </td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  )}
+                  <details>
+                    <summary>Class and EV definitions</summary>
+                    <p className="subtle">
+                      Groups are exclusive: made unpaired lows first (6 includes
+                      wheels); then four distinct ranks to 6/7/8 while a card
+                      remains; then paired last card, otherwise bricked. Paired
+                      last card and bricked are residual groups. At seventh,
+                      there are no draw classes. Each action EV asks what
+                      happens if every hand in that class chooses that action,
+                      then follows the saved policy. Played EV follows each
+                      hand's own action mix. Large fifth-street EV calculations
+                      can take time.
+                    </p>
+                  </details>
+                </section>
+              )}
               <p className="subtle">
                 Average action frequencies by private holding. Unreached rows
                 and off-path choices are not independent equilibrium guarantees.
               </p>
               <div className="table-scroll">
-                <table>
+                <table aria-label="Private holding strategy">
                   <thead>
                     <tr>
                       <th scope="col">Hidden holding</th>

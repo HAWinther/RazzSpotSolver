@@ -1,4 +1,5 @@
 #pragma once
+#include "hand_classes.h"
 #include "rank_checkpoint.h"
 #include "session.h"
 
@@ -373,7 +374,173 @@ struct RankPracticePack {
                  "Grading also checks local best-response regret. This is the specified "
                  "conditional range game, not a full-hand or off-path Nash certificate."}};
     }
-    json browse(const json &r) const {
+    std::array<std::vector<double>, 2> node_reaches(int target_context, size_t target) const {
+        auto reach = solver->spec.prior;
+        int context = solver->root_context();
+        size_t id = solver->root_node;
+        auto scale = [&]() {
+            for (auto &v : reach) {
+                double maximum = *std::max_element(v.begin(), v.end());
+                if (maximum > 0)
+                    for (double &weight : v)
+                        weight /= maximum;
+            }
+        };
+        scale();
+        for (auto [actor, action_name] : events(solver->node(target_context, target).history)) {
+            const auto &t = solver->node(context, id);
+            require(!t.terminal && t.actor == actor, "Invalid aggregate history");
+            auto it = std::find(t.actions.begin(), t.actions.end(), action_name);
+            require(it != t.actions.end(), "Invalid aggregate action");
+            size_t action = it - t.actions.begin();
+            auto pi = mean(solver->block(context, id));
+            for (size_t h = 0; h < reach[actor].size(); ++h)
+                reach[actor][h] *= pi[h * t.actions.size() + action];
+            size_t child = t.children[action];
+            int next_street = solver->node(context, child).street;
+            if (t.street == 5 && next_street == 6) {
+                require(target_context >= 0, "Aggregate needs the public sixth draw");
+                context = target_context;
+            } else if (t.street == 6 && next_street == 7) {
+                for (int p = 0; p < 2; ++p)
+                    reach[p] = solver->expand(reach[p], context, p);
+            }
+            id = child;
+            scale();
+        }
+        require(id == target && context == target_context,
+                "Aggregate node differs from requested history");
+        return reach;
+    }
+    json class_summary(int context, size_t id, int seventh, bool include_evs, json &rows) {
+        const auto &t = solver->node(context, id);
+        auto reach = node_reaches(context, id);
+        int hero = t.actor, other = 1 - hero;
+        const auto &kernel = solver->kernel(context, t.street);
+        const auto &types = kernel.types[hero];
+        auto pi = mean(solver->block(context, id));
+        size_t actions = t.actions.size();
+        // Display only: positive rank-pair contraction avoids phantom mass in
+        // impossible or very sparse observations. No physical worlds/table stored.
+        std::vector<double> masses(kernel.types[hero].size());
+        for (size_t h = 0; h < masses.size(); ++h)
+            if (reach[hero][h] > 0 && kernel.types[hero][h].ways > 0 &&
+                (t.street != 7 || seventh < 0 || kernel.types[hero][h].seventh == seventh)) {
+                long double mass = 0;
+                for (size_t k = 0; k < reach[other].size(); ++k)
+                    if (reach[other][k] > 0)
+                        mass += static_cast<long double>(reach[other][k]) *
+                                RankKernel::direct(kernel.types[hero][h], kernel.types[other][k],
+                                                   kernel.inventory);
+                masses[h] = double(mass);
+            }
+        std::vector<double> weights(types.size());
+        std::vector<std::string> classes(types.size());
+        double total = 0;
+        for (size_t h = 0; h < types.size(); ++h) {
+            const auto &type = types[h];
+            if (type.ways <= 0 || (t.street == 7 && seventh >= 0 && type.seventh != seventh))
+                continue;
+            auto cards = type.hole_ranks();
+            cards.insert(cards.end(), solver->spec.boards[hero].begin(),
+                         solver->spec.boards[hero].end());
+            if (solver->spec.street == 5 && t.street >= 6)
+                cards.push_back(solver->contexts[context].sixth[hero]);
+            if (t.street == 7)
+                cards.push_back(type.seventh);
+            classes[h] = hand_class_id(cards, t.street);
+            weights[h] = reach[hero][h] * masses[h];
+            total += weights[h];
+        }
+        std::vector<std::vector<double>> values;
+        if (include_evs && total > 0)
+            for (size_t a = 0; a < actions; ++a)
+                values.push_back(after_action(hero, context, id, a, reach[other], false));
+        struct Group {
+            size_t count = 0;
+            double mass = 0, value = 0;
+            std::vector<double> action_mass, action_value;
+        };
+        std::map<std::string, Group> groups;
+        std::vector<double> node_actions(actions), node_evs(actions);
+        double node_value = 0;
+        size_t row_index = 0;
+        for (size_t h = 0; h < types.size(); ++h) {
+            if (classes[h].empty())
+                continue;
+            auto &g = groups[classes[h]];
+            if (g.action_mass.empty()) {
+                g.action_mass.resize(actions);
+                g.action_value.resize(actions);
+            }
+            ++g.count;
+            g.mass += weights[h];
+            auto &row = rows.at(row_index++);
+            row["hand_class"] = classes[h];
+            row["range_probability"] = total > 0 ? weights[h] / total : 0.;
+            json evs = json::array();
+            double profile = 0;
+            for (size_t a = 0; a < actions; ++a) {
+                double action_mass = weights[h] * pi[h * actions + a];
+                g.action_mass[a] += action_mass;
+                node_actions[a] += action_mass;
+                if (!values.empty() && weights[h] > 0) {
+                    double ev = values[a][h] / masses[h];
+                    evs.push_back(ev);
+                    profile += pi[h * actions + a] * ev;
+                    g.action_value[a] += weights[h] * ev;
+                    node_evs[a] += weights[h] * ev;
+                }
+            }
+            row["action_evs"] = evs.empty() ? json(nullptr) : evs;
+            row["policy_ev"] = evs.empty() ? json(nullptr) : json(profile);
+            g.value += weights[h] * profile;
+            node_value += weights[h] * profile;
+        }
+        require(row_index == rows.size(), "Class rows differ from strategy rows");
+        json summaries = json::array();
+        for (auto &[key, label] : hand_class_labels()) {
+            auto found = groups.find(key);
+            if (found == groups.end())
+                continue;
+            auto &g = found->second;
+            auto frequencies = g.action_mass, evs = g.action_value;
+            if (g.mass > 0)
+                for (size_t a = 0; a < actions; ++a) {
+                    frequencies[a] /= g.mass;
+                    evs[a] /= g.mass;
+                }
+            summaries.push_back(
+                {{"id", key},
+                 {"label", label},
+                 {"holding_count", g.count},
+                 {"frequency", total > 0 ? g.mass / total : 0.},
+                 {"action_frequencies", g.mass > 0 ? json(frequencies) : json(nullptr)},
+                 {"action_evs", g.mass > 0 && !values.empty() ? json(evs) : json(nullptr)},
+                 {"policy_ev",
+                  g.mass > 0 && !values.empty() ? json(g.value / g.mass) : json(nullptr)}});
+        }
+        if (total > 0)
+            for (size_t a = 0; a < actions; ++a) {
+                node_actions[a] /= total;
+                node_evs[a] /= total;
+            }
+        return {
+            {"reachable", total > 0},
+            {"evs_computed", !values.empty()},
+            {"private_seventh_filter",
+             seventh < 0 ? json(nullptr) : json(native_rank_name(seventh))},
+            {"classes", summaries},
+            {"action_frequencies", total > 0 ? json(node_actions) : json(nullptr)},
+            {"action_evs", !values.empty() ? json(node_evs) : json(nullptr)},
+            {"policy_ev", !values.empty() ? json(node_value / total) : json(nullptr)},
+            {"weighting", "Actual saved-policy reach of both players, exact physical card removal; "
+                          "conditioned on this node and any acting-player seventh filter."},
+            {"ev_note", "Net chips including committed contributions; choose the action, then "
+                        "follow the saved policy. Class action EVs average over all hands in the "
+                        "class, not only those choosing that action."}};
+    }
+    json browse(const json &r) {
         std::string history = r.value("history", std::string());
         int ctx = solver->root_context();
         if (r.contains("sixth") && !r["sixth"].is_null()) {
@@ -387,6 +554,8 @@ struct RankPracticePack {
         require(it != nodes[shape].end(), "Invalid betting history for this board");
         size_t id = it->second;
         const auto &t = solver->node(ctx, id);
+        if (t.street == 5)
+            ctx = -1;
         json draws = json::array();
         for (auto &c : solver->contexts)
             draws.push_back({native_rank_name(c.sixth[0]), native_rank_name(c.sixth[1])});
@@ -402,6 +571,8 @@ struct RankPracticePack {
         size_t actions = t.actions.size();
         int seventh =
             r.contains("seventh") && !r["seventh"].is_null() ? native_rank(r["seventh"]) : -1;
+        if (t.street != 7)
+            seventh = -1;
         const auto &types = solver->kernel(ctx, t.street).types[t.actor];
         for (size_t h = 0; h < types.size(); ++h) {
             const auto &type = types[h];
@@ -419,6 +590,8 @@ struct RankPracticePack {
                  {"probabilities",
                   std::vector<double>(pi.begin() + h * actions, pi.begin() + (h + 1) * actions)}});
         }
+        result["summary"] =
+            class_summary(ctx, id, seventh, r.value("include_evs", false), result["rows"]);
         return result;
     }
     json rpc(const json &r) {

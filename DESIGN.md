@@ -107,3 +107,45 @@ of the existing hole grid, preserving other slices. The strategy viewer filters
 the acting player's seventh card; sampled practice keeps the opponent's card
 masked. Local solving, checkpoints, node bundles, import, advice and practice
 all share the new root formats. No early-street equilibrium or multiway claim.
+
+
+## Hand-class summaries (Phase 4)
+
+engine/hand_classes.h defines display-only exclusive classes. Made lows take
+priority over draws, with wheels included in made_6. Four distinct low ranks
+are draw classes only before seventh. Remaining hands are paired if the latest
+own card repeats a rank, otherwise residual bricked. The current own cards,
+including private seventh only when actually visible, determine the class.
+Classification never changes the public tree, private types, regrets or policy.
+
+RankPracticePack.node_reaches replays the saved profile's relative history from
+the chosen root, multiplying each acting player's own action likelihoods.
+Private ranges expand only when seventh arrives. Public sixth card removal is
+applied by the selected kernel. A supplied sixth draw or seventh filter cannot
+condition an earlier fifth-street view. Root-action likelihoods are already in
+the user's input ranges and are not applied a second time.
+
+For acting hand h, the display mass is r_actor(h) * sum_k K(h,k) r_other(k),
+where K counts compatible physical private deals. These are actual reaches,
+not counterfactual reaches. Positive rank-pair contraction prevents phantom
+reach on incompatible sparse ranges without materializing physical worlds.
+Per-player common rescaling preserves conditional probabilities along long
+histories. Private-seventh filtering selects acting hands only. All summaries
+condition on the current node and selected slice, not on an unconditional
+probability of reaching it.
+
+Class share is class mass / node mass. Class action frequency averages pi_h(a)
+using that class's hand masses. Optional action EVs integrate all opponent
+holdings/future cards, force the chosen action, then follow the saved policy.
+Class played EV averages sum_a pi_h(a) Q_h(a) per hand; multiplying class mean
+pi by class mean Q would lose their correlation and is not used. Class-weighted
+frequencies, action EVs and played EVs reconstruct their node counterparts.
+Zero class mass produces null conditional means; zero node mass produces no
+invented uniform frequencies or EVs.
+
+POST browse accepts include_evs (default false). Frequencies are inexpensive;
+EVs require continuation evaluation and are requested explicitly in Strategy.
+The request is tied to the job/history/public draw/private filter. Moving to
+a different node does not automatically request its EV traversal. Raw holding
+rows remain available in a separately labelled table. New fields are derived
+from immutable played policies, with no checkpoint format or solve changes.

@@ -315,3 +315,6 @@ code {
 
 .hand-action { padding: 14px 0; border-bottom: 1px solid #344959; }
 [hidden] { display: none !important; }
+
+.class-summary { margin: 24px 0; padding: 16px 0; border-block: 1px solid #344959; }
+.class-summary tfoot { font-weight: 600; }

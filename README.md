@@ -70,6 +70,27 @@ This solves the complete **specified conditional HU game from its selected fifth
 
 Exploitability is half NashConv, shown as percent of starting pot and milli-big-bets (mbb). Quality is measured again after policy quantization. Trainer advice integrates over opponent holdings and future draws. Grading requires both the saved policy's global tolerance and the decision's local best-response tolerance; ungraded advice remains available.
 
+## Review by hand class
+
+In **Strategy**, **By hand class** shows each class's share of the range that
+actually reaches the displayed node and its action frequencies. Choose
+**Compute class EVs** for average action and played EVs. This evaluates the
+saved continuation; it does not run a new solve. Large fifth-street EV
+calculations can take time, so each new node starts with frequencies only.
+
+Groups are exclusive: made unpaired 6-or-better/7/8/9/worse lows, then four to
+6-or-better/7/8 while cards remain, then paired last card or residual bricked.
+There are no draw groups on seventh street. The definitions are shown beneath
+the table. Frequencies include both players' action likelihoods and physical
+card removal; a private-seventh filter conditions only the acting player's
+slice. Zero-reach views show undefined frequencies and EVs.
+
+EVs are net chips, including chips already committed. Each action EV forces
+that action for all hands in the class and follows the saved strategy after it.
+Played EV follows each hand's own action mix; it is not generally the product
+of separately averaged frequencies and action EVs. Class totals reconstruct
+the node totals. These remain conditional, assumption-based analysis results.
+
 ## Development
 
 ```sh

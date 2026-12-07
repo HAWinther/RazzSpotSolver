@@ -69,6 +69,7 @@ class Model(BaseModel):
 
 
 class BrowseInput(Model):
+    include_evs: bool = False
     history: str = Field(default="", max_length=2000)
     sixth: list[str] | None = None
     seventh: str | None = None
