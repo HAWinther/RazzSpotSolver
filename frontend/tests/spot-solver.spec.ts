@@ -28,9 +28,12 @@ test("build, solve, browse and practise a full-deck conditional spot", async ({
     .getByRole("button", { name: "Solve on this Mac", exact: true })
     .click();
   const entry = page.locator("article").filter({ hasText: title });
+  await expect(entry).toBeFocused();
+  await expect(entry.locator(".solve-notice")).toBeInViewport();
   await expect(
     entry.getByRole("button", { name: "Browse strategy", exact: true }),
   ).toBeVisible({ timeout: 30000 });
+  await expect(entry.locator(".solve-notice")).toContainText("Solve finished");
   await entry
     .getByRole("button", { name: "Browse strategy", exact: true })
     .click();
@@ -54,4 +57,19 @@ test("build, solve, browse and practise a full-deck conditional spot", async ({
     path: "/private/tmp/razz-product-practice.png",
     fullPage: true,
   });
+});
+
+test("solve input errors are brought into view from the bottom of the setup", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+  await page.getByLabel("Seat 1 board", { exact: true }).fill("K");
+  await page
+    .getByRole("button", { name: "Solve on this Mac", exact: true })
+    .click();
+  const error = page.getByRole("alert");
+  await expect(error).toContainText("Fifth needs three exposed ranks");
+  await expect(error).toBeInViewport();
+  await expect(error).toBeFocused();
 });

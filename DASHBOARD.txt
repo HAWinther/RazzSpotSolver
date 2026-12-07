@@ -46,3 +46,7 @@ Practice visual update: illustrated cards, opposite table seats, lower hole
 cards, current-round chip wagers and immediate mistake/better-option feedback.
 Type-check/build and all 12 browser checks pass; 5 practice checks re-pass after
 final polish. Solver/backend unchanged. Real-hand review remains deferred.
+
+Mac solve feedback fixed: the new job is focused/highlighted in Library with
+explicit running/finished status; invalid input errors are brought into view.
+Build/type checks and 2 targeted browser workflows pass. Native solver unchanged.

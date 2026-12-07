@@ -272,3 +272,21 @@ stay hidden. Tests also cover lowered hole-card geometry, wager placement and
 collection, a real graded mistake, mixed-action tolerance and ungraded cases.
 No native solver or backend code changed. These are synthetic UI checks;
 real-hand dogfooding remains deferred at 0/10.
+
+
+## 2026-12-07 — Make Mac solve outcomes visible
+
+User reported that Solve on this Mac appeared to do nothing and confirmed it
+switched to Library. Read-only inspection found the backend healthy, no active
+solve, and two recent quick-example jobs already ready. The isolated quick
+example also completed successfully; no native solve failure was reproduced.
+
+The UI now inserts the newly created job immediately, scrolls/focuses its card,
+highlights it, and explicitly reports solving, finished, partial or failed.
+Validation errors scroll into view and receive focus instead of remaining
+above the bottom-of-page button. This fixes ambiguous feedback without changing
+the solver. Build/type checks and both targeted end-to-end browser checks pass:
+real solve -> visible/focused result -> browse -> practise, and invalid board ->
+visible/focused error. User library was inspected read-only; test jobs used a
+separate temporary workspace. Earlier 12-browser pass belongs to the preceding
+practice release, not a newly repeated full suite.

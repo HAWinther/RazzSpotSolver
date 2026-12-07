@@ -307,3 +307,17 @@ code {
 .class-summary tfoot {
   font-weight: 600;
 }
+
+.newly-started-job {
+  border: 1px solid #81dcc1;
+  padding: 18px;
+  border-radius: 10px;
+  scroll-margin-top: 20px;
+}
+.solve-notice {
+  background: #173d34;
+  color: #b5f2da;
+  padding: 12px 14px;
+  border-radius: 7px;
+  font-weight: 600;
+}

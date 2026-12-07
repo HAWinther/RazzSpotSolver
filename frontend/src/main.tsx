@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import RangeEditor from "./RangeEditor";
 import Strategy from "./Strategy";
@@ -44,6 +44,23 @@ function App() {
     [resume, setResume] = useState<string | null>(null),
     [handDerived, setHandDerived] = useState(false),
     [rangeNote, setRangeNote] = useState(manualRangeNote);
+  const focusJob = useRef<string | null>(null);
+  const [startedJob, setStartedJob] = useState("");
+  useEffect(() => {
+    if (tab !== "Library" || !focusJob.current) return;
+    const entry = document.getElementById(`job-${focusJob.current}`);
+    if (!entry) return;
+    entry.scrollIntoView({ block: "start" });
+    entry.focus({ preventScroll: true });
+    focusJob.current = null;
+  }, [tab, jobs]);
+  useEffect(() => {
+    if (error) {
+      const alert = document.getElementById("operation-error");
+      alert?.scrollIntoView({ block: "center" });
+      alert?.focus({ preventScroll: true });
+    }
+  }, [error]);
   async function refresh() {
     const list = await api<Job[]>("/jobs");
     setJobs(list);
@@ -80,6 +97,12 @@ function App() {
         await refresh();
       } else {
         const j = await api<Job>("/jobs", body);
+        focusJob.current = j.id;
+        setStartedJob(j.id);
+        setJobs((previous) => [
+          j,
+          ...previous.filter((old) => old.id !== j.id),
+        ]);
         setSelected(j.id);
         setTab("Library");
         await refresh();
@@ -139,7 +162,12 @@ function App() {
       </nav>
       <main>
         {error && (
-          <div className="error" role="alert">
+          <div
+            className="error"
+            role="alert"
+            id="operation-error"
+            tabIndex={-1}
+          >
             {error}
             <button onClick={() => setError("")}>Dismiss</button>
           </div>
@@ -449,7 +477,25 @@ function App() {
               <p>No saved solves yet. Start with the quick example.</p>
             )}
             {jobs.map((j) => (
-              <article className="job" key={j.id}>
+              <article
+                className={`job${startedJob === j.id ? " newly-started-job" : ""}`}
+                id={`job-${j.id}`}
+                tabIndex={-1}
+                key={j.id}
+              >
+                {startedJob === j.id && (
+                  <p className="solve-notice" role="status">
+                    {j.status === "running"
+                      ? "Solving on this Mac… Progress updates here automatically."
+                      : j.status === "ready"
+                        ? "Solve finished. Your strategy is ready to browse or practise."
+                        : j.status === "partial"
+                          ? "Solve saved at its limit. You can browse or practise the ungraded strategy."
+                          : j.status === "failed"
+                            ? "The solve could not finish. See the error below."
+                            : "Solve stopped. See the result below."}
+                  </p>
+                )}
                 <div className="row between">
                   <h3>{j.title}</h3>
                   <span className="badge">
