@@ -1,5 +1,13 @@
 import { useEffect, useState } from "react";
-import { actionLabel, api, Browse, Job, RANKS, qualityText } from "./types";
+import {
+  actionLabel,
+  api,
+  Browse,
+  Job,
+  RANKS,
+  qualityText,
+  rootStreet,
+} from "./types";
 
 export default function Strategy({ job }: { job: Job }) {
   const [history, setHistory] = useState(""),
@@ -60,7 +68,7 @@ export default function Strategy({ job }: { job: Job }) {
       {data && !busy && !error && (
         <>
           <div className="history">
-            {history || "Start of fifth street"}
+            {history || `Start of review on street ${rootStreet(job.spot)}`}
             {sixth && ` · Sixth draw: ${sixth.join(" / ")}`}
           </div>
           {data.needs_sixth ? (

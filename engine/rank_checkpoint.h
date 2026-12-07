@@ -47,7 +47,7 @@ inline void save_rank_checkpoint(
     if (!parent.empty())
         std::filesystem::create_directories(parent);
     json header = {{"native_format", "rank-vectors-v1"},
-                   {"game", "rank-hu-fifth-v1"},
+                   {"game", s.spec.original.at("game")},
                    {"spot", s.spec.original},
                    {"precision", rank_table_precision},
                    {"method", s.method},
@@ -117,7 +117,7 @@ inline uint64_t load_rank_checkpoint(
     header_read = true;
     validate_checkpoint_container(h, true);
     require(h.at("native_format") == (resolver_state ? "rank-resolve-v1" : "rank-vectors-v1") &&
-                h.at("game") == "rank-hu-fifth-v1",
+                h.at("game") == s.spec.original.at("game"),
             "Unsupported native checkpoint kind");
     if (resolver_state)
         require(h.contains("resolver") && h["resolver"].is_object(),

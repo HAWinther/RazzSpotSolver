@@ -1,6 +1,6 @@
 RAZZ SPOT SOLVER — 2026-12-07
 
-Product: heads-up fifth-street spot entry, full fifth-to-seventh solving,
+Product: heads-up fifth/sixth/seventh roots, including facing bets/raises,
 strategy browsing and practice. Preset ranges, rank-grid and weighted-text
 editing, Mac solves, portable node jobs and verified result import.
 
@@ -24,6 +24,13 @@ Phase 2 complete: Enter hand -> legal third/fourth action line -> computed pot
 and assumption-based ranges -> existing fifth-street solver, browser and trainer.
 Validation: 44 Python tests, 3 browser tests, frontend type-check/build pass.
 Native numerical engine unchanged. Contributions cover the two entered players.
-Next: phase 3, outstanding bets and direct sixth/seventh roots.
+Phase 3 complete: direct sixth/seventh roots, facing-bet/raise starts, continued
+hand propagation, private-seventh range editing, saved-policy browsing/practice.
+Current validation: 68 Python/native tests and 6 browser tests pass; build/type
+checks pass. Source-only seventh node bundle executes and imports locally.
+Full-range river example: 1183x1183 private types, four-bet cap, 100 DCFR sweeps,
+0.342 s / 7.56 MiB on one Mac thread; played gap 0.728731% pot (16.396449 mbb).
+This river-only measurement does not predict fifth-street or full-hand times.
+Next: phase 4, range-weighted action frequencies and EV by hand class.
 Phase 0: baseline tagged v1.0-spot-solver; private remote/push awaits its URL.
 No new full-hand research campaign is scheduled.

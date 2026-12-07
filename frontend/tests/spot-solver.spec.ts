@@ -34,7 +34,9 @@ test("build, solve, browse and practise a full-deck conditional spot", async ({
   await entry
     .getByRole("button", { name: "Browse strategy", exact: true })
     .click();
-  await expect(page.getByText(/Street 5 · Seat/)).toBeVisible();
+  await expect(
+    page.locator(".panel:visible").getByText(/Street 5 · Seat/),
+  ).toBeVisible();
   await expect(
     page.getByRole("columnheader", { name: "Hidden holding" }),
   ).toBeVisible();

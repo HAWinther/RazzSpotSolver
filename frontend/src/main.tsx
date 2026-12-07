@@ -4,6 +4,8 @@ import RangeEditor from "./RangeEditor";
 import Strategy from "./Strategy";
 import Practice from "./Practice";
 import HandEntry from "./HandEntry";
+import RiverRangeEditor from "./RiverRangeEditor";
+import RootEntry from "./RootEntry";
 import {
   api,
   effectiveSpot,
@@ -12,12 +14,13 @@ import {
   qualityText,
   ranksFromText,
   Spot,
+  rootStreet,
 } from "./types";
 import "./style.css";
 type Preset = { id: string; title: string; spot: Spot };
 const manualRangeNote = "User-specified conditional analysis ranges.";
 const handRangeNote =
-  "Assumption-based ranges propagated from user-specified third/fourth-street actions; possibly edited.";
+  "Assumption-based ranges propagated from the entered hand and action filters; possibly edited.";
 const defaults: Options = {
   iterations: 500,
   seconds: 1800,
@@ -115,10 +118,7 @@ function App() {
         <div>
           <span className="eyebrow">RAZZ / HEADS-UP</span>
           <h1>Spot solver</h1>
-          <p>
-            Build a fifth-street spot. Solve through seventh. Practise the
-            strategy.
-          </p>
+          <p>Enter a hand or a late-street spot. Solve and practise.</p>
         </div>
         <span className="badge">Local & node</span>
       </header>
@@ -162,16 +162,17 @@ function App() {
               {handDerived && (
                 <p className="callout">
                   Assumption-based ranges · editable below. Cards, stakes and
-                  contributions come from the early action line.{" "}
+                  contributions come from the action line.{" "}
                   <button onClick={() => setTab("Enter hand")}>
                     Edit early hand
                   </button>
                 </p>
               )}
               <p className="subtle">
-                Heads-up, fifth-street start; two hidden ranks and three exposed
-                ranks per seat. Ranges are weights per physical combination of
-                each rank pair. Suits do not affect this conditional game.
+                Heads-up late-street review; two hidden hole ranks per seat;
+                seventh-street ranges also include the private seventh card.
+                Ranges are weights per physical combination of each rank pair.
+                Suits do not affect this conditional game.
               </p>
               <div className="row wrap">
                 <label>
@@ -205,6 +206,14 @@ function App() {
                   />
                 </label>
               </div>
+              <RootEntry
+                spot={spot}
+                locked={handDerived || !!resume}
+                onChange={(next) => {
+                  setSpot(next);
+                  setPlan(null);
+                }}
+              />
               <div className="row wrap">
                 {spot.boards.map((b, i) => (
                   <label key={i}>
@@ -284,7 +293,9 @@ function App() {
               </div>
               <p>
                 Starting pot: {spot.paid.reduce((a, b) => a + b, 0)} chips.
-                Current street starts with no outstanding bet.
+                {spot.root_actions?.length
+                  ? `Root action prefix: ${spot.root_actions.join(" → ")}. Committed chips include these bets.`
+                  : "Current street starts with no outstanding bet."}
               </p>
               {resume && (
                 <p className="callout">
@@ -294,22 +305,26 @@ function App() {
               )}
             </section>
             <div className="range-columns">
-              {[0, 1].map((seat) => (
-                <RangeEditor
-                  key={seat}
-                  seat={seat}
-                  range={spot.ranges[seat]}
-                  spot={spot}
-                  onChange={(range) =>
-                    setSpot({
-                      ...spot,
-                      ranges: spot.ranges.map((r, i) =>
-                        i === seat ? range : r,
-                      ),
-                    })
-                  }
-                />
-              ))}
+              {[0, 1].map((seat) => {
+                const Editor =
+                  rootStreet(spot) === 7 ? RiverRangeEditor : RangeEditor;
+                return (
+                  <Editor
+                    key={seat}
+                    seat={seat}
+                    range={spot.ranges[seat]}
+                    spot={spot}
+                    onChange={(range) =>
+                      setSpot({
+                        ...spot,
+                        ranges: spot.ranges.map((r, i) =>
+                          i === seat ? range : r,
+                        ),
+                      })
+                    }
+                  />
+                );
+              })}
             </div>
             <section className="panel">
               <h2>Solve budget</h2>
@@ -367,9 +382,10 @@ function App() {
                 Keep a resumable checkpoint (can use several GB)
               </label>
               <p className="subtle">
-                Policy-only storage is the default. Full ranges with a four-bet
-                cap need about 7–10 GiB RAM. A stopped solve saves its last
-                completed iteration; incomplete strategies remain ungraded.
+                Policy-only storage is the default. Full fifth-street ranges
+                with a four-bet cap need about 7–10 GiB RAM. A stopped solve
+                saves its last completed iteration; incomplete strategies remain
+                ungraded.
               </p>
               <div className="row wrap">
                 <button disabled={busy} onClick={() => work("plan")}>

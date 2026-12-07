@@ -82,7 +82,9 @@ test("enter third street, propagate assumptions, solve and browse", async ({
   await result
     .getByRole("button", { name: "Browse strategy", exact: true })
     .click({ timeout: 30000 });
-  await expect(page.getByText(/Street 5 · Seat/)).toBeVisible();
+  await expect(
+    page.locator(".panel:visible").getByText(/Street 5 · Seat/),
+  ).toBeVisible();
   await page.screenshot({
     path: "/private/tmp/razz-hand-entry-strategy.png",
     fullPage: true,

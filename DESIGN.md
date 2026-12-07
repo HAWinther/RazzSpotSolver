@@ -2,7 +2,7 @@
 
 ## Product boundary
 
-Package the proven rank-native heads-up fifth-to-seventh solver. The root has two private ranks and three public ranks per player. Solve every later rank draw and legal betting continuation. There is no early-street blueprint, safe re-solving deployment, full-hand guarantee or multiway product in this release.
+Package the proven rank-native heads-up fifth-to-seventh solver. Fifth/sixth roots have two private hole ranks and three/four public ranks per player. Seventh roots retain the two hole ranks and the private seventh rank separately, with four public ranks. Roots may face a bet or raise. Early hand entry uses stated range assumptions. Solve every later rank draw and legal betting continuation. There is no early-street blueprint, safe re-solving deployment, full-hand guarantee or multiway product in this release.
 
 ## Native core
 
@@ -36,7 +36,7 @@ line. Its EarlyState mirrors the existing game.h third/fourth transitions, with
 bring-in/completion semantics, total-bet caps and exposed-board opening order.
 POST /api/hand/state returns only legal next actions and computed contributions;
 POST /api/hand/propagate requires a complete, non-folded prefix to fifth street.
-The native engine is unchanged.
+Phase 2 changed no native code; Phase 3 below extends the numerical roots.
 
 Each rank pair receives a starting weight and a product of the acting player's
 selected likelihood filters. Starting three-card low means three distinct low
@@ -62,4 +62,48 @@ remain in the Library. Original early-hand input persistence is not added here.
 
 This is strictly a two-player contribution model. Other folded players' exposed
 cards may be dead, but their pot contributions are not inferred. Hand review at
-an outstanding bet or a direct sixth/seventh root is deferred to Phase 3.
+an outstanding bet or a direct sixth/seventh root now ships in Phase 3 below.
+
+
+## Late roots and facing-bet state (Phase 3)
+
+The numerical class retains its historical RankFifthSolver name but accepts
+rank-hu-fifth-v1 (three public ranks), rank-hu-sixth-v1 (four public ranks), and
+rank-hu-seventh-v1 (four public ranks plus a private seventh rank in each range
+entry). Fifth/sixth entries retain ranks:[a,b],weight; seventh adds seventh:z.
+A null seventh range expands all feasible hole-pair/seventh observations, up to
+1183 per seat. Equal private rank multisets retain distinct original hole/seventh
+observations. New sixth/seventh roots use unshared regret rows.
+
+Optional root_actions is a legal same-street prefix stopping before a live
+choice, e.g. [check,bet] or [bet,raise]. paid is the total ALREADY committed,
+including the prefix. The native initial_state and Python late_root_state replay
+this prefix to reconstruct round contributions, cap count, pending players and
+actor, then restore paid and clear the relative history. Inputs with underpaid,
+folded, closed, or cross-street prefixes are rejected. Saved-policy browsing and
+practice use exactly this native state; resumed checkpoints bind the game, spot
+and numeric layout. Existing fifth-street layouts remain compatible.
+
+A direct sixth root constructs only one public context and its private-river
+kernel, with the remaining two-card chance normalization. A direct seventh root
+has no future chance: it contracts the two private-three-card ranges against
+exact removal and sorted showdown payoffs. Training/quality use an explicit root
+context/node; the existing extracted-sixth view now also starts correctly at its
+selected node. The test checks copied-policy values and both BRs against a
+standalone sixth game using reach-weighted hole ranges, then checks fresh solve
+agreement within the measured finite-solve errors.
+
+HandInput.continue_late enables live fifth/seventh review while preserving the
+phase-2 stop-at-fifth default for existing API callers. Filters use own hole ranks
+and the board visible at each action; at seventh they may also use that player's
+private seventh. Propagation conditions on public cards only through the review
+street: entering actual sixth cards does not leak them into fifth-street chance.
+The native policy conditions on neither opponent's private seventh during play.
+Manual roots and generated hand roots use the same normalized spot schema.
+
+Frontend RootEntry selects the street and reconstructs outstanding bets with
+computed contributions. RiverRangeEditor edits a selected private-seventh slice
+of the existing hole grid, preserving other slices. The strategy viewer filters
+the acting player's seventh card; sampled practice keeps the opponent's card
+masked. Local solving, checkpoints, node bundles, import, advice and practice
+all share the new root formats. No early-street equilibrium or multiway claim.

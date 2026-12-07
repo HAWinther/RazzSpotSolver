@@ -19,9 +19,9 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import jobs
 from .engine import CLIENT
-from .models import SolveInput
+from .models import SolveInput, normalize_spot
 from .presets import presets
-from .ranges import HandInput, hand_state, propagate
+from .ranges import HandInput, hand_state, propagate, late_root_state
 from .store import ROOT, WORKSPACE, atomic_json, get_job, job_dir, list_jobs
 
 
@@ -122,6 +122,33 @@ def early_hand_state(body: HandInput):
 @app.post("/api/hand/propagate")
 def propagate_hand(body: HandInput):
     return propagate(body)
+
+
+class RootInput(Model):
+    spot: dict
+    action: str | None = None
+    reset: bool = False
+
+
+@app.post("/api/spot/root-state")
+def spot_root(body: RootInput):
+    spot = normalize_spot(body.spot)
+    state = late_root_state(spot)
+    if body.reset:
+        spot["paid"] = [spot["paid"][p] - state.round[p] for p in range(2)]
+        spot.pop("root_actions", None)
+        state = late_root_state(spot)
+    elif body.action is not None:
+        street = state.street
+        state.apply(body.action)
+        if state.terminal or state.street != street:
+            raise ValueError(
+                "That action ends this street; choose the next street instead"
+            )
+        spot["paid"] = state.paid
+        spot["root_actions"] = spot.get("root_actions", []) + [body.action]
+        state = late_root_state(spot)
+    return dict(spot=spot, state=state.view())
 
 
 @app.post("/api/plan")

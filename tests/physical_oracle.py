@@ -39,6 +39,11 @@ def rank_pair(cards):
 class PhysicalOracle:
     def __init__(self, spot, strategy):
         self.spot = spot
+        self.street = {
+            "rank-hu-fifth-v1": 5,
+            "rank-hu-sixth-v1": 6,
+            "rank-hu-seventh-v1": 7,
+        }[spot["game"]]
         available = {r: [r + s for s in "cdhs"] for r in RANKS}
         self.boards = [[available[r].pop(0) for r in b] for b in spot["boards"]]
         for r in spot["dead"]:
@@ -54,18 +59,39 @@ class PhysicalOracle:
                     if a == b
                     else product(available[a], available[b])
                 )
-                rows += [(tuple(h), entry.get("weight", 1)) for h in pairs]
+                for h in pairs:
+                    if self.street == 7:
+                        for z in available[entry["seventh"]]:
+                            if z not in h:
+                                rows.append((tuple(h) + (z,), entry.get("weight", 1)))
+                    else:
+                        rows.append((tuple(h), entry.get("weight", 1)))
             ranges.append(rows)
         self.worlds = []
         for (a, wa), (b, wb) in product(*ranges):
-            if len(set(a + b)) != 4:
+            if len(set(a + b)) != len(a + b):
                 continue
             deck = [c for c in stock if c not in a + b]
-            for x, y, u, v in permutations(deck, 4):
-                hands = [
-                    a + tuple(self.boards[0]) + (x, u),
-                    b + tuple(self.boards[1]) + (y, v),
-                ]
+            for draw in permutations(
+                deck, 4 if self.street == 5 else 2 if self.street == 6 else 0
+            ):
+                if self.street == 5:
+                    x, y, u, v = draw
+                    hands = [
+                        a + tuple(self.boards[0]) + (x, u),
+                        b + tuple(self.boards[1]) + (y, v),
+                    ]
+                elif self.street == 6:
+                    u, v = draw
+                    hands = [
+                        a + tuple(self.boards[0]) + (u,),
+                        b + tuple(self.boards[1]) + (v,),
+                    ]
+                else:
+                    hands = [
+                        a[:2] + tuple(self.boards[0]) + (a[2],),
+                        b[:2] + tuple(self.boards[1]) + (b[2],),
+                    ]
                 scores = [min(low_key(c) for c in combinations(h, 5)) for h in hands]
                 win = (
                     1 if scores[0] < scores[1] else 0 if scores[0] > scores[1] else 0.5
@@ -212,15 +238,28 @@ class PhysicalOracle:
             }
 
         ids = list(range(len(self.worlds)))
+        actor = self.opener(self.worlds[0][0], self.street)
+        target = bets = 0
+        round_paid = [0, 0]
+        pending = [True, True]
+        for action in self.spot.get("root_actions", []):
+            if action in ("bet", "raise"):
+                target += self.spot["bet"]
+                bets += 1
+                pending = [True, True]
+            if action != "check":
+                round_paid[actor] = target
+            pending[actor] = False
+            actor = 1 - actor
         result = walk(
             ids,
-            5,
-            self.opener(self.worlds[0][0], 5),
-            0,
-            0,
-            [0, 0],
+            self.street,
+            actor,
+            target,
+            bets,
+            round_paid,
             self.spot["paid"],
-            [True, True],
+            pending,
             "",
             dict.fromkeys(ids, 1.0),
         )

@@ -102,3 +102,72 @@ contributions are not inferred from dead cards. The current draft survives tab
 switching, but not page reload. Library keeps the converted spot and assumption
 label. Outstanding bets and direct sixth/seventh roots are next in Phase 3.
 Private remote/push remains pending the repository URL requested earlier.
+
+
+## 2026-12-07 — Phase 3: direct late roots and outstanding bets
+
+Shipped root selection for fifth, sixth and seventh, including any live same-
+street bet/raise prefix. Committed amounts INCLUDE the prefix; shared native
+root reconstruction supplies actor, round contributions, pending actions and
+cap count without charging bets twice. The manual root controls add/remove those
+contributions. The existing fifth-street default and numeric reference are
+preserved. The sixth extraction view now starts training/evaluation at its
+selected context/node rather than the original fifth root.
+
+Seventh input ranges specify hole pair plus PRIVATE seventh rank separately,
+up to 1183 observations per player. New sixth/seventh roots use unshared regrets
+and retain original private observations. Practice samples those distributions,
+masks the opponent's seventh, and integrates hidden cards for advice. Browse,
+quantized policy export/reload, immutable resume and node import support all
+three formats. Checkpoint loading was generalized to bind the selected game;
+tests exposed and fixed an initially fifth-only resume check.
+
+Enter hand can continue through fifth/sixth actions and stop at any live late
+choice. Each filter uses only cards then visible; seventh filters can also use
+that player's own seventh. Entered sixth cards do not remove cards from an
+earlier fifth-street review. Generated contributions include outstanding bets.
+The new private-seventh grid edits one slice while preserving the others.
+
+### Validation
+
+**68 Python/native tests pass.** New coverage includes independently enumerated
+physical deals and information-respecting best responses on all three streets,
+unopened/facing-bet/facing-raise cases, exact copied-policy parity between an
+extracted reach-weighted sixth subtree and standalone root (value and both BRs
+within 1e-9), fresh solve agreement within the measured finite-solve error,
+saved-policy browse/advice/masking/resume, root contribution/reset arithmetic,
+invalid root/river inputs, continued hand propagation, and a source-only
+seventh node bundle build -> solve -> import -> browse on this Mac. Earlier
+physical, wheel/cap/split, reveal-timing and product regressions also pass.
+Actual remote Linux-node execution was not run in this phase.
+
+**6 browser tests pass**, including third-through-seventh hand review facing
+bets, private-seventh filtering, manual root arithmetic/reset and presets with
+dead-card removal, plus prior hand entry and solve/practice workflows. Frontend
+TypeScript and production build pass; the seventh facing-bet screenshot was
+inspected. The isolated browser workspace is outside user results.
+
+### Full-range seventh-street measurement
+
+One fresh river-only game: K78J / 269Q, uniform physical-combination priors over
+1183 private hole-pair/seventh types per seat, four-bet cap, pot 18, big bet 8.
+On this Mac with one thread, float64 DCFR (alpha 1.5, beta 0, gamma 2):
+
+| Iteration | Wall seconds before export | Exact gap (% pot) |
+| --- | ---: | ---: |
+| 25 | 0.096351 | 3.449095 |
+| 50 | 0.179080 | 1.752639 |
+| 75 | 0.256197 | 1.090082 |
+| 100 | 0.335241 | 0.728742 |
+
+Total including quantized policy export/remeasurement: **0.342145 seconds**,
+peak RSS **7.558594 MiB**, 11,830 information sets, 1,078,896 numeric table bytes,
+26,549 compressed policy bytes. Played-policy gap **0.728731070% of pot =
+16.396449085 mbb = 0.131171593 chips**. Both exact floating-point BR values:
+[-3.871282613507904, 4.133625798873907]. No joint worlds materialized.
+
+This is one measured conditional river solve, not a fifth-street timing or
+full-hand quality claim. Request, curve and small played policy are retained
+locally in workspace/phase3-validation/ (ignored by Git). Full-hand research
+remains parked; no new study is queued. Next is Phase 4 hand-class aggregates,
+then real-hand dogfooding. Private backup still awaits the repository URL.

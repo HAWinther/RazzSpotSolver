@@ -72,6 +72,13 @@ struct RankPrivate {
             ++features[i].multiplicity;
         }
     }
+    std::vector<int> hole_ranks() const {
+        std::vector<int> result;
+        for (int r = 0; r < 13; ++r)
+            for (int k = 0; k < count[r] - int(r == seventh); ++k)
+                result.push_back(r);
+        return result;
+    }
     void bind(const std::array<int, 13> &inventory, const std::vector<int> &board = {}) {
         ways = 1;
         for (int r = 0; r < 13; ++r)

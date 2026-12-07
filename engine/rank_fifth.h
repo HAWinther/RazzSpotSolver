@@ -65,14 +65,22 @@ struct RankFifthSpec {
     std::array<std::vector<int>, 2> boards;
     std::array<int, 13> inventory{};
     std::array<int, 2> paid{};
-    int bet, cap;
+    int bet, cap, street;
+    std::vector<std::string> root_actions;
     std::array<std::vector<RankPrivate>, 2> holes;
     std::array<std::vector<double>, 2> prior;
     explicit RankFifthSpec(const json &j) : original(j) {
-        require(j.value("game", std::string()) == "rank-hu-fifth-v1", "Expected rank-hu-fifth-v1");
+        auto game = j.value("game", std::string());
+        street = game == "rank-hu-fifth-v1"     ? 5
+                 : game == "rank-hu-sixth-v1"   ? 6
+                 : game == "rank-hu-seventh-v1" ? 7
+                                                : 0;
+        require(street != 0, "Expected a heads-up fifth, sixth or seventh rank game");
+        root_actions = j.value("root_actions", std::vector<std::string>{});
+        require(root_actions.size() <= 12, "Root action prefix is too long");
         for (auto it = j.begin(); it != j.end(); ++it)
             require(std::set<std::string>{"game", "boards", "dead", "paid", "bet", "bet_cap",
-                                          "ranges", "range_weighting"}
+                                          "ranges", "range_weighting", "root_actions"}
                         .count(it.key()),
                     "Unknown rank game field");
         require(j.value("range_weighting", std::string("per-physical-combination")) ==
@@ -82,8 +90,9 @@ struct RankFifthSpec {
                 "Provide two rank boards");
         inventory.fill(4);
         for (int p = 0; p < 2; ++p) {
-            require(j["boards"][p].is_array() && j["boards"][p].size() == 3,
-                    "Fifth street needs three exposed ranks");
+            require(j["boards"][p].is_array() &&
+                        j["boards"][p].size() == size_t(street == 5 ? 3 : 4),
+                    "Fifth needs three exposed ranks; sixth/seventh need four");
             for (auto &v : j["boards"][p]) {
                 int r = native_rank(v);
                 require(--inventory[r] >= 0, "Public/dead rank multiplicity exceeds four");
@@ -93,8 +102,8 @@ struct RankFifthSpec {
         require(!j.contains("dead") || j["dead"].is_array(), "Dead ranks must be an array");
         for (auto &v : j.value("dead", json::array()))
             require(--inventory[native_rank(v)] >= 0, "Public/dead rank multiplicity exceeds four");
-        require(std::accumulate(inventory.begin(), inventory.end(), 0) >= 8,
-                "Need four holes and four future cards");
+        require(std::accumulate(inventory.begin(), inventory.end(), 0) >= (street == 5 ? 8 : 6),
+                "Insufficient cards for the selected late-street game");
         require(!j.contains("bet") || j["bet"].is_number_integer(), "Bet must be integer chips");
         require(!j.contains("bet_cap") || j["bet_cap"].is_number_integer(), "Cap must be integer");
         bet = j.value("bet", 8);
@@ -112,12 +121,12 @@ struct RankFifthSpec {
         auto ranges = j.value("ranges", json::array({nullptr, nullptr}));
         require(ranges.is_array() && ranges.size() == 2, "Provide two rank ranges");
         for (int p = 0; p < 2; ++p) {
-            std::set<std::pair<int, int>> seen;
-            auto add = [&](int a, int b, double w) {
+            std::set<std::tuple<int, int, int>> seen;
+            auto add = [&](int a, int b, double w, int seventh = -1) {
                 if (a > b)
                     std::swap(a, b);
-                require(seen.emplace(a, b).second, "Duplicate rank holding");
-                RankPrivate t(a, b, int(holes[p].size()));
+                require(seen.emplace(a, b, seventh).second, "Duplicate rank holding");
+                RankPrivate t(a, b, int(holes[p].size()), seventh);
                 t.bind(inventory);
                 require(t.ways > 0 && std::isfinite(w) && w >= 1e-12 && w <= 1e12,
                         "Invalid/unavailable rank holding or weight");
@@ -127,20 +136,28 @@ struct RankFifthSpec {
             if (ranges[p].is_null()) {
                 for (int a = 0; a < 13; ++a)
                     for (int b = a; b < 13; ++b)
-                        if (inventory[a] > 0 && inventory[b] > int(a == b))
-                            add(a, b, 1);
+                        if (inventory[a] > 0 && inventory[b] > int(a == b)) {
+                            if (street == 7) {
+                                for (int z = 0; z < 13; ++z)
+                                    if (inventory[z] > int(a == z) + int(b == z))
+                                        add(a, b, 1, z);
+                            } else
+                                add(a, b, 1);
+                        }
             } else {
-                require(ranges[p].is_array() && !ranges[p].empty() && ranges[p].size() <= 91,
-                        "Rank ranges need 1--91 holdings");
+                require(ranges[p].is_array() && !ranges[p].empty() &&
+                            ranges[p].size() <= size_t(street == 7 ? 1183 : 91),
+                        "Too many or no private holdings");
                 for (auto &e : ranges[p]) {
                     require(e.is_object() && e.contains("ranks") && e["ranks"].is_array() &&
                                 e["ranks"].size() == 2,
                             "Rank entry needs two ranks");
                     for (auto it = e.begin(); it != e.end(); ++it)
-                        require(it.key() == "ranks" || it.key() == "weight",
+                        require(it.key() == "ranks" || it.key() == "weight" ||
+                                    (street == 7 && it.key() == "seventh"),
                                 "Unknown rank range field");
                     add(native_rank(e["ranks"][0]), native_rank(e["ranks"][1]),
-                        e.value("weight", 1.));
+                        e.value("weight", 1.), street == 7 ? native_rank(e.at("seventh")) : -1);
                 }
             }
             double total = 0;
@@ -393,6 +410,113 @@ struct RankFifthSolver {
         return {{"doors", doors},   {"ante", 0},        {"bring_in", 1},      {"small_bet", s.bet},
                 {"big_bet", s.bet}, {"bet_cap", s.cap}, {"hu_bet_cap", s.cap}};
     }
+    int root_ctx = -1;
+    size_t root_node = 0;
+    int root_context() const {
+        return root_ctx;
+    }
+    State initial_state(std::vector<std::vector<int>> hands) const {
+        State root(rules, std::move(hands));
+        root.street = spec.street;
+        root.forced = false;
+        root.paid = {spec.paid[0], spec.paid[1]};
+        root.actor = low_key(root.board(0)) <= low_key(root.board(1)) ? 0 : 1;
+        for (auto &action : spec.root_actions) {
+            root.apply(rules, action);
+            require(!root.terminal && root.street == spec.street,
+                    "Root prefix must stop at a live decision on the selected street");
+        }
+        for (int p = 0; p < 2; ++p)
+            require(spec.paid[p] >= root.round[p],
+                    "Committed chips are less than the current round contribution");
+        // paid already includes these bets; prefix reconstructs only betting state.
+        root.paid = {spec.paid[0], spec.paid[1]};
+        root.history.clear();
+        return root;
+    }
+    void initialize_late_root(size_t memory_mb, size_t max_infos, bool plan_only) {
+        share_river_regrets = false;
+        root_ctx = 0;
+        root_kernel = spec.street == 7
+                          ? std::make_shared<RankKernel>(spec.inventory, spec.holes, spec.boards)
+                          : std::make_shared<RankKernel>(spec.inventory, spec.holes);
+        for (int p = 0; p < 2; ++p)
+            root_marginal[p] = root_kernel->masses(p, spec.prior[1 - p]);
+        normalization = std::inner_product(spec.prior[0].begin(), spec.prior[0].end(),
+                                           root_marginal[0].begin(), 0.);
+        require(normalization > 0, "Rank ranges have no compatible joint deal");
+        Context c;
+        c.sixth = {spec.boards[0][3], spec.boards[1][3]};
+        c.shape = 0; // Both root templates have the actual opener; river keeps that public opener.
+        auto key = [](const std::vector<int> &ranks) {
+            std::vector<int> cards;
+            for (int x : ranks)
+                cards.push_back(4 * x);
+            return low_key(cards);
+        };
+        c.shape = key(spec.boards[0]) <= key(spec.boards[1]) ? 0 : 1;
+        c.holes = root_kernel;
+        if (spec.street == 7) {
+            c.seventh = root_kernel;
+            c.prior7 = spec.prior;
+        } else {
+            std::array<std::vector<RankPrivate>, 2> types;
+            for (int p = 0; p < 2; ++p)
+                for (size_t h = 0; h < spec.holes[p].size(); ++h) {
+                    std::vector<int> pair;
+                    for (int x = 0; x < 13; ++x)
+                        for (int k = 0; k < spec.holes[p][h].count[x]; ++k)
+                            pair.push_back(x);
+                    for (int z = 0; z < 13; ++z) {
+                        RankPrivate t(pair[0], pair[1], int(h), z);
+                        t.bind(spec.inventory);
+                        if (t.ways > 0) {
+                            types[p].push_back(t);
+                            c.prior7[p].push_back(spec.prior[p][h]);
+                        }
+                    }
+                }
+            c.seventh = std::make_shared<RankKernel>(spec.inventory, std::move(types), spec.boards);
+        }
+        for (int p = 0; p < 2; ++p) {
+            c.marginal2[p] = root_marginal[p];
+            c.marginal3[p] = c.seventh->masses(p, c.prior7[1 - p]);
+            for (size_t h = 0; h < c.seventh->types[p].size(); ++h) {
+                c.regret_class[p].push_back(h);
+                c.representative[p].push_back(h);
+                c.regret_scale[p].push_back(1);
+            }
+        }
+        contexts.push_back(std::move(c));
+        layout.assign(2, std::vector<size_t>(trees[0].size(), SIZE_MAX));
+        size_t weights = 0;
+        for (size_t id = 0; id < trees[0].size(); ++id) {
+            auto &t = trees[contexts[0].shape][id];
+            if (t.terminal)
+                continue;
+            size_t n = t.street == 7 ? contexts[0].seventh->types[t.actor].size()
+                                     : spec.holes[t.actor].size();
+            layout[1][id] = blocks.size();
+            blocks.push_back({size_t(cells), weights, n, 0, id, size_t(regret_cells), n});
+            cells += n * t.actions.size();
+            regret_cells += n * t.actions.size();
+            weights += n;
+            information_sets += n;
+        }
+        if (plan_only)
+            return;
+        require(information_sets <= max_infos,
+                "Native information-set budget exceeded before allocation");
+        require((regret_cells * 2 + cells + weights) * sizeof(RankTableReal) <=
+                    memory_mb * 1024ULL * 1024,
+                "Late-root numeric memory budget exceeded");
+        check();
+        regret.resize(regret_cells);
+        average.resize(cells);
+        delta.resize(regret_cells);
+        average_weight.resize(weights);
+        check();
+    }
     explicit RankFifthSolver(
         const json &j, const std::string &variant = "dcfr", size_t memory_mb = 2048,
         size_t max_infos = 20000000, std::function<void()> budget = [] {}, bool plan_only = false,
@@ -407,21 +531,13 @@ struct RankFifthSolver {
             physical[p] = {0, 0};
             for (int r : spec.boards[p])
                 physical[p].push_back(4 * r + used[r]++);
-            physical[p].push_back(0);
-            physical[p].push_back(0);
+            while (physical[p].size() < 7)
+                physical[p].push_back(0);
         }
         // Betting templates use no hidden-card evaluation. Rank context selects
         // the real opener; subsequent HU turn order depends only on actions.
         for (int shape = 0; shape < 2; ++shape) {
-            State root(rules, {physical[0], physical[1]});
-            root.street = 5;
-            root.forced = false;
-            root.paid = {spec.paid[0], spec.paid[1]};
-            root.actor =
-                low_key(std::vector<int>(physical[0].begin() + 2, physical[0].begin() + 5)) <=
-                        low_key(std::vector<int>(physical[1].begin() + 2, physical[1].begin() + 5))
-                    ? 0
-                    : 1;
+            State root = initial_state({physical[0], physical[1]});
             auto build = [&](auto &&self, const State &st) -> size_t {
                 size_t id = trees[shape].size();
                 Tree t;
@@ -448,6 +564,10 @@ struct RankFifthSolver {
             build(build, root);
         }
         require(trees[0].size() == trees[1].size(), "Native betting templates disagree");
+        if (spec.street >= 6) {
+            initialize_late_root(memory_mb, max_infos, plan_only);
+            return;
+        }
         root_kernel = std::make_shared<RankKernel>(spec.inventory, spec.holes);
         for (int p = 0; p < 2; ++p)
             root_marginal[p] = root_kernel->masses(p, spec.prior[1 - p]);
@@ -604,6 +724,8 @@ struct RankFifthSolver {
           share_river_regrets(false), check(source.check) {
         require(context < source.contexts.size() && root < source.trees[0].size(),
                 "Invalid sixth subtree");
+        root_ctx = 0;
+        root_node = root;
         contexts.push_back(source.contexts[context]);
         auto &c = contexts[0];
         require(trees[c.shape][root].street == 6 && !trees[c.shape][root].terminal,
@@ -728,7 +850,8 @@ struct RankFifthSolver {
         return r;
     }
     double private_denominator() const {
-        int n = std::accumulate(spec.inventory.begin(), spec.inventory.end(), 0) - 6;
+        int n = std::accumulate(spec.inventory.begin(), spec.inventory.end(), 0) -
+                (spec.street == 5 ? 6 : 4);
         return double(n) * (n - 1);
     }
     bool has_support(const std::vector<double> &reach, int player, int context, int street) const {
@@ -857,7 +980,8 @@ struct RankFifthSolver {
             active_profile = profiling ? &training_profile[p] : nullptr;
             if (timed)
                 phase = Clock::now();
-            train(p, -1, 0, spec.prior[p], spec.prior[1 - p], 1 / normalization);
+            train(p, root_context(), root_node, spec.prior[p], spec.prior[1 - p],
+                  1 / normalization);
             if (timed)
                 training_seconds[p] = since(phase);
         }
@@ -1043,7 +1167,8 @@ struct RankFifthSolver {
         auto run = [&](int index, int player, bool response) {
             active_profile = profiling ? &evaluation_profile[index] : nullptr;
             auto begin = timed ? Clock::now() : Clock::time_point{};
-            auto v = evaluate(player, -1, 0, spec.prior[1 - player], 1 / normalization, response);
+            auto v = evaluate(player, root_context(), root_node, spec.prior[1 - player],
+                              1 / normalization, response);
             if (timed)
                 evaluation_seconds[index] = since(begin);
             active_profile = nullptr;
@@ -1076,7 +1201,8 @@ struct RankFifthSolver {
                 {"update_cache_bytes", cache},
                 {"threads", thread_count},
                 {"precision", rank_table_precision},
-                {"game", "rank-hu-fifth-v1"},
+                {"game", spec.original.at("game")},
+                {"root_street", spec.street},
                 {"method", method},
                 {"iterations", iterations},
                 {"range_sizes", {spec.holes[0].size(), spec.holes[1].size()}},

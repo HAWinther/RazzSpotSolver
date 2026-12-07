@@ -17,6 +17,7 @@ struct RankPracticePack {
     std::vector<int> dead;
     std::set<int> known;
     std::array<std::array<int, 169>, 2> hole_index;
+    std::array<std::array<int, 2197>, 2> triple_index;
     std::array<int, 169> context_index;
     std::array<std::unordered_map<std::string, size_t>, 2> nodes;
     std::array<std::vector<std::vector<int>>, 2> river_index;
@@ -63,6 +64,7 @@ struct RankPracticePack {
             boards[p].push_back(solver->rules.doors[p]);
             known.insert(boards[p][0]);
             hole_index[p].fill(-1);
+            triple_index[p].fill(-1);
         }
         auto take = [&](int r) {
             for (int u = 0; u < 4; ++u)
@@ -72,18 +74,18 @@ struct RankPracticePack {
                 }
             throw std::runtime_error("Invalid pack rank stock");
         };
-        for (int at = 1; at < 3; ++at)
+        for (int at = 1; at < int(solver->spec.boards[0].size()); ++at)
             for (int p = 0; p < 2; ++p)
                 boards[p].push_back(take(solver->spec.boards[p][at]));
         for (auto &v : solver->spec.original.value("dead", json::array()))
             dead.push_back(take(native_rank(v)));
         for (int p = 0; p < 2; ++p)
             for (size_t h = 0; h < solver->spec.holes[p].size(); ++h) {
-                std::vector<int> r;
-                for (int q = 0; q < 13; ++q)
-                    for (int k = 0; k < solver->spec.holes[p][h].count[q]; ++k)
-                        r.push_back(q);
+                auto &type = solver->spec.holes[p][h];
+                auto r = type.hole_ranks();
                 hole_index[p][r[0] * 13 + r[1]] = int(h);
+                if (type.seventh >= 0)
+                    triple_index[p][(r[0] * 13 + r[1]) * 13 + type.seventh] = int(h);
             }
         for (int shape = 0; shape < 2; ++shape)
             for (size_t n = 0; n < solver->trees[shape].size(); ++n)
@@ -103,12 +105,7 @@ struct RankPracticePack {
         }
     }
     State root(std::vector<std::vector<int>> hands) const {
-        State st(solver->rules, std::move(hands));
-        st.street = 5;
-        st.forced = false;
-        st.actor = solver->node(-1, 0).actor;
-        st.paid = {solver->spec.paid[0], solver->spec.paid[1]};
-        return st;
+        return solver->initial_state(std::move(hands));
     }
     State deal(RNG &random) const {
         std::array<size_t, 2> h;
@@ -124,30 +121,34 @@ struct RankPracticePack {
         h[1] = std::discrete_distribution<size_t>(w.begin(), w.end())(random);
         auto used = known;
         std::vector<std::vector<int>> hands(2, std::vector<int>(7, -1));
+        auto take = [&](int r) {
+            std::vector<int> available;
+            for (int u = 0; u < 4; ++u)
+                if (!used.count(4 * r + u))
+                    available.push_back(4 * r + u);
+            require(!available.empty(), "Invalid sampled private ranks");
+            int c =
+                available[std::uniform_int_distribution<size_t>(0, available.size() - 1)(random)];
+            used.insert(c);
+            return c;
+        };
         for (int p = 0; p < 2; ++p) {
             std::copy(boards[p].begin(), boards[p].end(), hands[p].begin() + 2);
-            int at = 0;
-            for (int r = 0; r < 13; ++r)
-                for (int k = 0; k < solver->spec.holes[p][h[p]].count[r]; ++k) {
-                    std::vector<int> available;
-                    for (int u = 0; u < 4; ++u)
-                        if (!used.count(4 * r + u))
-                            available.push_back(4 * r + u);
-                    require(!available.empty(), "Invalid sampled private ranks");
-                    int card = available[std::uniform_int_distribution<size_t>(0, available.size() -
-                                                                                      1)(random)];
-                    used.insert(card);
-                    hands[p][at++] = card;
-                }
+            auto &type = solver->spec.holes[p][h[p]];
+            auto pair = type.hole_ranks();
+            hands[p][0] = take(pair[0]);
+            hands[p][1] = take(pair[1]);
             if (hands[p][0] > hands[p][1])
                 std::swap(hands[p][0], hands[p][1]);
+            if (type.seventh >= 0)
+                hands[p][6] = take(type.seventh);
         }
         std::vector<int> deck;
         for (int c = 0; c < 52; ++c)
             if (!used.count(c))
                 deck.push_back(c);
         std::shuffle(deck.begin(), deck.end(), random);
-        for (int at = 5; at < 7; ++at)
+        for (int at = solver->spec.street == 5 ? 5 : solver->spec.street == 6 ? 6 : 7; at < 7; ++at)
             for (int p = 0; p < 2; ++p) {
                 hands[p][at] = deck.back();
                 deck.pop_back();
@@ -158,7 +159,8 @@ struct RankPracticePack {
         int a = st.hands[p][0] / 4, b = st.hands[p][1] / 4;
         if (a > b)
             std::swap(a, b);
-        int h = hole_index[p][13 * a + b];
+        int h = solver->spec.street == 7 ? triple_index[p][(13 * a + b) * 13 + st.hands[p][6] / 4]
+                                         : hole_index[p][13 * a + b];
         require(h >= 0, "Private holding outside practice range");
         return h;
     }
@@ -176,7 +178,7 @@ struct RankPracticePack {
     }
     size_t row(const State &st, int p, int ctx) const {
         int h = holding(st, p);
-        if (st.street < 7)
+        if (st.street < 7 || solver->spec.street == 7)
             return size_t(h);
         int r = river_index[p][ctx][h * 13 + st.hands[p][6] / 4];
         require(r >= 0, "Impossible private seventh rank");
@@ -191,7 +193,7 @@ struct RankPracticePack {
             require(hands[p].size() == 7, "Practice hand needs seven cards");
             for (int c : hands[p])
                 require(c >= 0 && c < 52 && seen.insert(c).second, "Duplicate/dead practice card");
-            for (int k = 0; k < 3; ++k)
+            for (int k = 0; k < int(boards[p].size()); ++k)
                 require(hands[p][k + 2] == boards[p][k], "Practice board changed");
         }
         auto st = root(std::move(hands));
@@ -240,7 +242,7 @@ struct RankPracticePack {
     }
     json metadata() const {
         return {{"native_format", "rank-trainer-pack-v1"},
-                {"game", "rank-hu-fifth-v1"},
+                {"game", solver->spec.original.at("game")},
                 {"practice_pack", true},
                 {"read_only", true},
                 {"title", title},
@@ -279,7 +281,7 @@ struct RankPracticePack {
         size_t id = where.second;
         auto replay = root(st.hands);
         auto opp = solver->spec.prior[1 - hero];
-        bool expanded = false;
+        bool expanded = solver->spec.street == 7;
         size_t observed_row = row(st, hero, ctx);
         auto &current = solver->kernel(ctx, st.street);
         auto &own_type = current.types[hero][observed_row];
@@ -373,7 +375,7 @@ struct RankPracticePack {
     }
     json browse(const json &r) const {
         std::string history = r.value("history", std::string());
-        int ctx = -1;
+        int ctx = solver->root_context();
         if (r.contains("sixth") && !r["sixth"].is_null()) {
             require(r["sixth"].is_array() && r["sixth"].size() == 2,
                     "Select both sixth-street ranks");
@@ -406,10 +408,9 @@ struct RankPracticePack {
             if (type.ways <= 0 || (t.street == 7 && seventh >= 0 && type.seventh != seventh))
                 continue;
             json ranks = json::array();
-            auto &hole = solver->spec.holes[t.actor][type.hole_index];
-            for (int k = 0; k < 13; ++k)
-                for (int n = 0; n < hole.count[k]; ++n)
-                    ranks.push_back(native_rank_name(k));
+            auto pair = type.hole_ranks();
+            for (int rank : pair)
+                ranks.push_back(native_rank_name(rank));
             result["rows"].push_back(
                 {{"holding", ranks},
                  {"seventh",
@@ -646,7 +647,7 @@ inline json write_rank_policy(RankFifthSolver &source, const json &r, const json
     };
     auto played = source.quality();
     json h = {{"native_format", "rank-trainer-pack-v1"},
-              {"game", "rank-hu-fifth-v1"},
+              {"game", source.spec.original.at("game")},
               {"spot", source.spec.original},
               {"method", source.method},
               {"share_river_regrets", source.share_river_regrets},

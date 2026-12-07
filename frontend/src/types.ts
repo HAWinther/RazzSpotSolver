@@ -1,5 +1,5 @@
 export const RANKS = "A23456789TJQK".split("");
-export type Holding = { ranks: string[]; weight: number };
+export type Holding = { ranks: string[]; weight: number; seventh?: string };
 export type Range = Holding[] | null;
 export type Spot = {
   game: string;
@@ -9,6 +9,7 @@ export type Spot = {
   paid: number[];
   bet: number;
   bet_cap: number;
+  root_actions?: string[];
 };
 export type Options = {
   iterations: number;
@@ -131,11 +132,21 @@ export const ranksFromText = (s: string) =>
     .replaceAll("10", "T")
     .replace(/[\s,;/]+/g, "")
     .split("");
-export function ways(pair: string[], spot: Spot) {
+export function ways(pair: string[], spot: Spot, seventh?: string) {
   const known = [...spot.boards.flat(), ...spot.dead];
   const a = 4 - known.filter((x) => x === pair[0]).length;
   const b = 4 - known.filter((x) => x === pair[1]).length;
-  return pair[0] === pair[1] ? (a * (a - 1)) / 2 : a * b;
+  if (a < 0 || b < 0) return 0;
+  const holes = pair[0] === pair[1] ? (a * (a - 1)) / 2 : a * b;
+  return seventh
+    ? holes *
+        Math.max(
+          0,
+          4 -
+            known.filter((r) => r === seventh).length -
+            pair.filter((r) => r === seventh).length,
+        )
+    : holes;
 }
 export function effectiveSpot(spot: Spot): Spot {
   return {
@@ -143,7 +154,14 @@ export function effectiveSpot(spot: Spot): Spot {
     ranges: spot.ranges.map((r) =>
       r === null
         ? null
-        : r.filter((h) => h.weight > 0 && ways(h.ranks, spot) > 0),
+        : r.filter((h) => h.weight > 0 && ways(h.ranks, spot, h.seventh) > 0),
     ),
   };
 }
+
+export const rootStreet = (spot: Spot) =>
+  spot.game === "rank-hu-seventh-v1"
+    ? 7
+    : spot.game === "rank-hu-sixth-v1"
+      ? 6
+      : 5;

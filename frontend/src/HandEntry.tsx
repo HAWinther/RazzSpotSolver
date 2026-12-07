@@ -10,6 +10,7 @@ type Start = {
   holdings: Holding[];
 };
 type Hand = {
+  continue_late: boolean;
   stakes: {
     ante: number;
     bring_in: number;
@@ -42,10 +43,11 @@ type Propagation = {
 };
 const all: Filter = { rule: "anything", ceiling: 8, keep: 1, otherwise: 0 };
 const initial: Hand = {
+  continue_late: true,
   stakes: { ante: 1, bring_in: 1, small_bet: 4, big_bet: 8, bet_cap: 4 },
   boards: [
-    ["Ks", "7c", "8d"],
-    ["2d", "6c", "9h"],
+    ["Ks", "7c", "8d", ""],
+    ["2d", "6c", "9h", ""],
   ],
   dead: [],
   starting_ranges: [0, 1].map(() => ({
@@ -93,7 +95,7 @@ export default function HandEntry({ onUse }: { onUse: (spot: Spot) => void }) {
   }, [hand]);
   const gridSpot: Spot = {
     game: "rank-hu-fifth-v1",
-    boards: hand.boards.map((b) => b.map((c) => c[0])),
+    boards: hand.boards.map((b) => b.slice(0, 3).map((c) => c[0])),
     dead: hand.dead.map((c) => c[0]),
     paid: state?.paid || [1, 1],
     ranges: [null, null],
@@ -164,9 +166,9 @@ export default function HandEntry({ onUse }: { onUse: (spot: Spot) => void }) {
             {hand.boards[seat].map((card, i) => (
               <label key={i}>
                 Seat {seat + 1}{" "}
-                {i === 0 ? "door" : i === 1 ? "fourth" : "fifth"}
+                {["door", "fourth", "fifth", "sixth (optional)"][i]}
                 <input
-                  aria-label={`Hand seat ${seat + 1} ${["door", "fourth", "fifth"][i]}`}
+                  aria-label={`Hand seat ${seat + 1} ${["door", "fourth", "fifth", "sixth"][i]}`}
                   value={card}
                   maxLength={3}
                   onChange={(e) =>
@@ -295,7 +297,7 @@ export default function HandEntry({ onUse }: { onUse: (spot: Spot) => void }) {
         })}
       </section>
       <section className="panel">
-        <h2>Third/fourth action line</h2>
+        <h2>Action line through the review decision</h2>
         <p className="subtle">
           Only legal actions are offered. Filters apply to the acting player
           using cards visible at that action. A fourth-street four-card low
@@ -395,7 +397,7 @@ export default function HandEntry({ onUse }: { onUse: (spot: Spot) => void }) {
           );
         })}
         <div className="row wrap">
-          {state && !state.ready && !state.terminal && (
+          {state && !state.terminal && (
             <span>
               Street {state.street} · Seat {state.actor + 1} to act:
             </span>
@@ -437,8 +439,8 @@ export default function HandEntry({ onUse }: { onUse: (spot: Spot) => void }) {
         )}
         {state?.ready && (
           <p className="callout">
-            Ready at the start of fifth street; contributions are computed from
-            the action line.
+            Ready to review street {state.street}; contributions include any
+            outstanding bets.
           </p>
         )}
         {error && (
@@ -451,15 +453,20 @@ export default function HandEntry({ onUse }: { onUse: (spot: Spot) => void }) {
           disabled={!state?.ready || busy}
           onClick={propagate}
         >
-          Generate fifth-street ranges
+          Generate{" "}
+          {state?.street === 6
+            ? "sixth"
+            : state?.street === 7
+              ? "seventh"
+              : "fifth"}
+          -street ranges
         </button>
       </section>
       {preview && (
         <section className="panel">
           <h2>Assumption-based ranges</h2>
           <p>
-            Fifth-street pot: {preview.spot.paid.reduce((a, b) => a + b, 0)}{" "}
-            chips.{" "}
+            Review pot: {preview.spot.paid.reduce((a, b) => a + b, 0)} chips.{" "}
             {preview.spot.ranges
               .map((r, i) => `Seat ${i + 1}: ${r?.length} holdings`)
               .join(" · ")}
@@ -471,7 +478,13 @@ export default function HandEntry({ onUse }: { onUse: (spot: Spot) => void }) {
             Mac or download a node job.
           </p>
           <button className="primary" onClick={() => onUse(preview.spot)}>
-            Use fifth-street spot
+            Use{" "}
+            {preview.spot.game === "rank-hu-sixth-v1"
+              ? "sixth"
+              : preview.spot.game === "rank-hu-seventh-v1"
+                ? "seventh"
+                : "fifth"}
+            -street spot
           </button>
         </section>
       )}

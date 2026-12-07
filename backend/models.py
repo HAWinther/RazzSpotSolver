@@ -39,11 +39,18 @@ def normalize_spot(value: dict) -> dict:
         "bet",
         "bet_cap",
         "range_weighting",
+        "root_actions",
     }
     if set(value) - allowed:
         raise ValueError("Unknown spot field")
-    if value.get("game", "rank-hu-fifth-v1") != "rank-hu-fifth-v1":
-        raise ValueError("This product solves heads-up fifth through seventh street")
+    game = value.get("game", "rank-hu-fifth-v1")
+    street = {
+        "rank-hu-fifth-v1": 5,
+        "rank-hu-sixth-v1": 6,
+        "rank-hu-seventh-v1": 7,
+    }.get(game)
+    if street is None:
+        raise ValueError("Choose a heads-up fifth, sixth or seventh-street root")
     if (
         value.get("range_weighting", "per-physical-combination")
         != "per-physical-combination"
@@ -52,8 +59,10 @@ def normalize_spot(value: dict) -> dict:
     boards = value.get("boards")
     if not isinstance(boards, list) or len(boards) != 2:
         raise ValueError("Enter two exposed boards")
-    if any(not isinstance(b, list) or len(b) != 3 for b in boards):
-        raise ValueError("Each fifth-street board needs three exposed ranks")
+    if any(
+        not isinstance(b, list) or len(b) != (3 if street == 5 else 4) for b in boards
+    ):
+        raise ValueError("Fifth needs three exposed ranks; sixth/seventh need four")
     dead = value.get("dead", [])
     if not isinstance(dead, list):
         raise ValueError("Dead cards must be a list of ranks")
@@ -61,7 +70,9 @@ def normalize_spot(value: dict) -> dict:
     if any(not isinstance(r, str) or r not in RANKS or len(r) != 1 for r in known):
         raise ValueError("Use ranks A23456789TJQK, without suits")
     counts = Counter(known)
-    if any(n > 4 for n in counts.values()) or 52 - len(known) < 8:
+    if any(n > 4 for n in counts.values()) or 52 - len(known) < (
+        8 if street == 5 else 6
+    ):
         raise ValueError("Public/dead cards exceed the deck or leave too few cards")
     ranges = value.get("ranges", [None, None])
     if not isinstance(ranges, list) or len(ranges) != 2:
@@ -71,11 +82,17 @@ def normalize_spot(value: dict) -> dict:
         if entries is None:
             normalized.append(None)
             continue
-        if not isinstance(entries, list) or not 1 <= len(entries) <= 91:
-            raise ValueError("Each range needs 1–91 weighted rank holdings")
+        if not isinstance(entries, list) or not 1 <= len(entries) <= (
+            1183 if street == 7 else 91
+        ):
+            raise ValueError(
+                "Each range needs 1–91 holdings (up to 1183 hole-pair/seventh types on seventh)"
+            )
         seen, rows = set(), []
         for entry in entries:
-            if not isinstance(entry, dict) or set(entry) - {"ranks", "weight"}:
+            if not isinstance(entry, dict) or set(entry) - (
+                {"ranks", "weight", "seventh"} if street == 7 else {"ranks", "weight"}
+            ):
                 raise ValueError("Holdings contain ranks and weight only")
             ranks = entry.get("ranks")
             if (
@@ -88,13 +105,22 @@ def normalize_spot(value: dict) -> dict:
             ):
                 raise ValueError("A holding needs two ranks, such as A2 or 33")
             ranks = sorted(ranks, key=RANKS.index)
-            key = "".join(ranks)
+            seventh = entry.get("seventh") if street == 7 else None
+            if street == 7 and (
+                not isinstance(seventh, str)
+                or len(seventh) != 1
+                or seventh not in RANKS
+            ):
+                raise ValueError("Seventh-street holdings need a private seventh rank")
+            key = "".join(ranks) + ("/" + seventh if seventh else "")
             if key in seen:
                 raise ValueError(f"Duplicate holding {key}")
             seen.add(key)
             if any(
                 holding_count > 4 - counts[r]
-                for r, holding_count in Counter(ranks).items()
+                for r, holding_count in Counter(
+                    ranks + ([seventh] if seventh else [])
+                ).items()
             ):
                 raise ValueError(f"Holding {key} conflicts with public/dead cards")
             weight = entry.get("weight", 1.0)
@@ -106,7 +132,10 @@ def normalize_spot(value: dict) -> dict:
                 raise ValueError(
                     "Positive range weights must be between 1e-12 and 1e12; omit excluded hands"
                 )
-            rows.append({"ranks": ranks, "weight": float(weight)})
+            row = {"ranks": ranks, "weight": float(weight)}
+            if seventh:
+                row["seventh"] = seventh
+            rows.append(row)
         normalized.append(rows)
     paid = value.get("paid", [9, 9])
     if (
@@ -126,8 +155,8 @@ def normalize_spot(value: dict) -> dict:
         or not 1 <= cap <= 4
     ):
         raise ValueError("Bet size must be an integer ≥2; bet cap must be 1–4")
-    return dict(
-        game="rank-hu-fifth-v1",
+    result = dict(
+        game=game,
         boards=boards,
         ranges=normalized,
         dead=dead,
@@ -135,3 +164,19 @@ def normalize_spot(value: dict) -> dict:
         bet=bet,
         bet_cap=cap,
     )
+
+    prefix = value.get("root_actions", [])
+    if (
+        not isinstance(prefix, list)
+        or len(prefix) > 12
+        or any(not isinstance(a, str) for a in prefix)
+    ):
+        raise ValueError(
+            "Root actions must be a short list of legal same-street actions"
+        )
+    if prefix:
+        result["root_actions"] = prefix[:]
+    from .ranges import late_root_state
+
+    late_root_state(result)
+    return result

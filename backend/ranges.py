@@ -72,6 +72,7 @@ class Action(Model):
 
 class HandInput(Model):
     stakes: Stakes = Field(default_factory=Stakes)
+    continue_late: bool = False
     boards: list[list[str]]
     dead: list[str] = Field(default_factory=list, max_length=38)
     starting_ranges: list[StartingRange] = Field(
@@ -81,7 +82,10 @@ class HandInput(Model):
 
     @model_validator(mode="after")
     def cards(self):
-        if len(self.boards) != 2 or any(len(b) != 3 for b in self.boards):
+        self.boards = [
+            b[:-1] if len(b) == 4 and b[-1] == "" else b for b in self.boards
+        ]
+        if len(self.boards) != 2 or any(len(b) not in (3, 4) for b in self.boards):
             raise ValueError(
                 "Provide door, fourth and fifth cards for each of two seats"
             )
@@ -90,7 +94,7 @@ class HandInput(Model):
             raise ValueError("Use suited cards such as Ks, 2d or Tc")
         if len(cards) != len(set(cards)):
             raise ValueError("A known physical card appears more than once")
-        if 52 - len(cards) < 8:
+        if 52 - len(cards) < (6 if all(len(b) == 4 for b in self.boards) else 8):
             raise ValueError("Leave four hidden cards and four future cards available")
         if len(self.starting_ranges) != 2:
             raise ValueError("Provide one starting range per seat")
@@ -115,6 +119,7 @@ class EarlyState:
 
     def __post_init__(self):
         self.street = 3
+        self.stop_street = 8 if self.hand.continue_late else 5
         self.actor = max(
             range(2),
             key=lambda p: (
@@ -131,7 +136,7 @@ class EarlyState:
         self.history = ""
 
     def legal(self):
-        if self.terminal or self.street >= 5:
+        if self.terminal or self.street >= self.stop_street:
             return []
         if self.forced:
             return ["bring_in", "complete"]
@@ -150,6 +155,9 @@ class EarlyState:
                 f"Illegal action {action} on street {self.street} for seat {self.actor+1}"
             )
         p = self.actor
+        unit = (
+            self.hand.stakes.small_bet if self.street < 5 else self.hand.stakes.big_bet
+        )
         self.history += f"{self.street}:{p}:{action};"
         increase = action in {"bring_in", "complete", "bet", "raise"}
         if action == "fold":
@@ -157,10 +165,10 @@ class EarlyState:
         elif action == "bring_in":
             self.target = self.hand.stakes.bring_in
         elif action in {"complete", "bet"}:
-            self.target = self.hand.stakes.small_bet
+            self.target = unit
             self.bets += 1
         elif action == "raise":
-            self.target += self.hand.stakes.small_bet
+            self.target += unit
             self.bets += 1
         if action not in {"fold", "check"}:
             self.paid[p] += self.target - self.round[p]
@@ -172,6 +180,13 @@ class EarlyState:
         if self.terminal:
             return
         if not any(self.pending):
+            if self.street == 7:
+                self.terminal = True
+                return
+            if self.street == 5 and any(len(b) != 4 for b in self.hand.boards):
+                raise ValueError(
+                    "Enter both sixth-street cards before completing fifth street"
+                )
             self.street += 1
             self.target = self.bets = 0
             self.round = [0, 0]
@@ -196,7 +211,7 @@ class EarlyState:
             pending=self.pending[:],
             history=self.history,
             actions=self.legal(),
-            ready=self.street == 5 and not self.terminal,
+            ready=self.street >= 5 and not self.terminal,
         )
 
 
@@ -239,14 +254,68 @@ def matches(pair, board, rule, ceiling):
     )
 
 
+def late_root_state(spot):
+    """Reconstruct only same-street betting state; paid already includes its bets."""
+    street = {"rank-hu-fifth-v1": 5, "rank-hu-sixth-v1": 6, "rank-hu-seventh-v1": 7}[
+        spot["game"]
+    ]
+    used = Counter()
+    boards = []
+    for board in spot["boards"]:
+        row = []
+        for rank in board:
+            row.append(rank + "cdhs"[used[rank]])
+            used[rank] += 1
+        boards.append(row)
+    hand = HandInput(
+        boards=boards,
+        continue_late=True,
+        stakes=Stakes(
+            ante=0,
+            bring_in=1,
+            small_bet=2,
+            big_bet=spot["bet"],
+            bet_cap=spot["bet_cap"],
+        ),
+    )
+    state = EarlyState(hand)
+    state.street = street
+    state.forced = False
+    state.actor = min(range(2), key=lambda p: board_key(boards[p]))
+    state.paid = spot["paid"][:]
+    for action in spot.get("root_actions", []):
+        state.apply(action)
+        if state.terminal or state.street != street:
+            raise ValueError(
+                "Root prefix must stop at a live decision on the selected street"
+            )
+    if any(spot["paid"][p] < state.round[p] for p in range(2)):
+        raise ValueError("Committed chips are less than the current round contribution")
+    state.paid = spot["paid"][:]
+    state.history = ""
+    return state
+
+
+def private_cards(row):
+    return row["ranks"] + ([row["seventh"]] if "seventh" in row else [])
+
+
+def private_combinations(row, inventory):
+    ways = combinations(row["ranks"], inventory)
+    if "seventh" in row:
+        ways *= max(0, inventory[row["seventh"]] - row["ranks"].count(row["seventh"]))
+    return ways
+
+
 def propagate(hand: HandInput):
     state, events = replay(hand)
     if not state.view()["ready"]:
         raise ValueError(
-            "Complete a non-folded third/fourth action line to the start of fifth street"
+            "Complete a non-folded action line to a fifth-, sixth- or seventh-street decision"
         )
+    visible = [b[: 3 if state.street == 5 else 4] for b in hand.boards]
     inventory = Counter({r: 4 for r in RANKS})
-    inventory.subtract(c[0] for b in hand.boards for c in b)
+    inventory.subtract(c[0] for b in visible for c in b)
     inventory.subtract(c[0] for c in hand.dead)
     pairs = [list(h) for h in combinations_with_replacement(RANKS, 2)]
     ranges, displays = [], []
@@ -254,9 +323,6 @@ def propagate(hand: HandInput):
         custom = {tuple(h.ranks): h.weight for h in start.holdings}
         logs = []
         for pair in pairs:
-            ways = combinations(pair, inventory)
-            if not ways:
-                continue
             weight = (
                 custom.get(tuple(pair), 0)
                 if start.rule == "custom"
@@ -269,27 +335,37 @@ def propagate(hand: HandInput):
             )
             if not weight:
                 continue
-            log = math.log(weight)
-            for event in events:
-                if event["actor"] != seat:
+            for seventh in RANKS if state.street == 7 else [None]:
+                row = dict(ranks=pair)
+                if seventh:
+                    row["seventh"] = seventh
+                ways = private_combinations(row, inventory)
+                if not ways:
                     continue
-                f = event["filter"]
-                keep = (
-                    f["keep"]
-                    if matches(
-                        pair,
-                        hand.boards[seat][: event["street"] - 2],
-                        f["rule"],
-                        f["ceiling"],
+                log = math.log(weight)
+                for event in events:
+                    if event["actor"] != seat:
+                        continue
+                    f = event["filter"]
+                    private = pair + (
+                        [seventh] if event["street"] == 7 and seventh else []
                     )
-                    else f["otherwise"]
-                )
-                if keep == 0:
-                    log = -math.inf
-                    break
-                log += math.log(keep)
-            if math.isfinite(log):
-                logs.append((pair, ways, log))
+                    keep = (
+                        f["keep"]
+                        if matches(
+                            private,
+                            hand.boards[seat][: min(event["street"] - 2, 4)],
+                            f["rule"],
+                            f["ceiling"],
+                        )
+                        else f["otherwise"]
+                    )
+                    if keep == 0:
+                        log = -math.inf
+                        break
+                    log += math.log(keep)
+                if math.isfinite(log):
+                    logs.append((row, ways, log))
         if not logs:
             raise ValueError(f"Seat {seat+1}'s assumptions leave an empty range")
         maximum = max(log for _, _, log in logs)
@@ -297,12 +373,10 @@ def propagate(hand: HandInput):
             raise ValueError(
                 f"Seat {seat+1}'s relative weights fall below the solver's 1e-12 precision contract; simplify the filters"
             )
-        rows = [
-            dict(ranks=pair, weight=math.exp(log - maximum)) for pair, _, log in logs
-        ]
+        rows = [dict(**row, weight=math.exp(log - maximum)) for row, _, log in logs]
         display = [
             dict(
-                ranks=row["ranks"],
+                **row,
                 physical_combinations=ways,
                 per_combination_weight=row["weight"],
                 unnormalized_mass=ways * row["weight"],
@@ -311,14 +385,13 @@ def propagate(hand: HandInput):
         ]
         ranges.append(rows)
         displays.append(display)
-    # Exact cross-seat compatibility, without independent marginal approximations.
-    masses = [[0.0] * len(r) for r in ranges]
+    masses = [[0.0] * len(rows) for rows in ranges]
     for i, a in enumerate(ranges[0]):
         left = inventory.copy()
-        left.subtract(a["ranks"])
-        first = combinations(a["ranks"], inventory)
+        left.subtract(private_cards(a))
+        first = private_combinations(a, inventory)
         for j, b in enumerate(ranges[1]):
-            mass = first * combinations(b["ranks"], left) * a["weight"] * b["weight"]
+            mass = first * private_combinations(b, left) * a["weight"] * b["weight"]
             masses[0][i] += mass
             masses[1][j] += mass
     total = sum(masses[0])
@@ -327,17 +400,21 @@ def propagate(hand: HandInput):
     for seat in range(2):
         for row, mass in zip(displays[seat], masses[seat]):
             row["joint_marginal_probability"] = mass / total
-    spot = normalize_spot(
-        dict(
-            game="rank-hu-fifth-v1",
-            boards=[[c[0] for c in b] for b in hand.boards],
-            dead=[c[0] for c in hand.dead],
-            ranges=ranges,
-            paid=state.paid,
-            bet=hand.stakes.big_bet,
-            bet_cap=hand.stakes.bet_cap,
-        )
+    value = dict(
+        game={5: "rank-hu-fifth-v1", 6: "rank-hu-sixth-v1", 7: "rank-hu-seventh-v1"}[
+            state.street
+        ],
+        boards=[[c[0] for c in b] for b in visible],
+        dead=[c[0] for c in hand.dead],
+        ranges=ranges,
+        paid=state.paid,
+        bet=hand.stakes.big_bet,
+        bet_cap=hand.stakes.bet_cap,
     )
+    prefix = [e["action"] for e in events if e["street"] == state.street]
+    if prefix:
+        value["root_actions"] = prefix
+    spot = normalize_spot(value)
     return dict(
         spot=spot,
         ranges=displays,
@@ -346,5 +423,5 @@ def propagate(hand: HandInput):
         label="Assumption-based ranges",
         range_weighting="per-physical-combination",
         joint_weighted_combinations=total,
-        note="Early actions are user assumptions. No third/fourth-street strategy is solved. Card multiplicities are applied once by the engine.",
+        note="Actions are user assumptions; private seventh cards remain private. Card multiplicities are applied once by the engine.",
     )
