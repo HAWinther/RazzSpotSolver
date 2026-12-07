@@ -245,3 +245,21 @@ def test_stop_preserves_last_complete_iteration(client, tmp_path):
     assert resumed["result"]["source_quality"]["best_response_values"] == pytest.approx(
         fresh["source_quality"]["best_response_values"], abs=1e-10
     )
+
+
+def test_idle_policy_process_closes_cleanly_and_reopens(solved):
+    from backend.engine import PolicyClient
+
+    policy = PolicyClient()
+    try:
+        assert policy.call(solved, {"cmd": "metadata"})["read_only"]
+        process = policy.process
+        policy.close()
+        assert process.returncode == 0  # EOF exit, rather than timeout and SIGKILL.
+        assert process.stdin.closed and process.stdout.closed and process.stderr.closed
+        assert policy.process is None and policy.key is None
+        policy.close()  # Repeated cleanup is harmless.
+        assert policy.call(solved, {"cmd": "metadata"})["read_only"]
+        assert policy.process is not process
+    finally:
+        policy.close()

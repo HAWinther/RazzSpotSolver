@@ -1,0 +1,62 @@
+RAZZ HAND-REVIEW FEEDBACK — PHASE 5
+
+Real-hand review: DEFERRED; user will provide histories later.
+Completed real hands: 0 / 10.
+Synthetic correctness tests and engineering checks DO NOT count as real hands.
+No top-three real-hand fixes, preset decision or pack-size decision is claimed.
+
+OBSERVED ENGINEERING ISSUE
+F001 — Switching policies waits for idle native RPC shutdown.
+Source: observed while checking the retained synthetic river policy.
+Before: PolicyClient.close took 5.002228 s, timing out then killing the process.
+Cause: SIGTERM is the native solve's cooperative interrupt flag; the idle RPC
+input loop keeps waiting for a line. The client already serializes requests.
+Fix: close the idle process's stdin to deliver EOF, then wait normally. Keep
+bounded wait/kill fallback, close all streams, clear process/cache identity.
+After: 0.001301 s in the same isolated check, normal exit status 0.
+Scope: idle-process cleanup only, NOT total policy loading/switching time.
+Validation: real-native clean-close/reopen regression plus product integrations.
+This finding is not attributed to a real hand and not counted in the ten.
+
+REAL-HAND REGISTER
+H01 pending
+H02 pending
+H03 pending
+H04 pending
+H05 pending
+H06 pending
+H07 pending
+H08 pending
+H09 pending
+H10 pending
+
+FOR EACH HAND, CAPTURE
+- Source/local filename or pasted hand history; hero seat and actual cards.
+- Stakes/units, ante, bring-in, small/big bet and cap.
+- Doors, fourth/fifth/sixth upcards, known dead cards, action line.
+- Other players/dead contributions, if present, to flag the current HU model's
+  input boundary instead of silently losing money from the pot.
+- Explicit starting-range and action-filter assumptions for BOTH players.
+  Actual hero cards identify the row to review; they do not automatically
+  replace the strategically possible hero range with a singleton.
+- Street/decision reviewed, generated spot/job ID, expected versus actual pot.
+- Every input, solve, import, browsing, EV or practice friction/failure.
+- Reproduction steps, severity, actual fix and re-check result.
+
+MAC / NODE MEASUREMENTS FOR EACH SOLVED SPOT
+Machine/CPU/RAM and source commit/tag:
+Location (Mac or actual node), threads, range sizes and cap:
+Job ID / request / result paths:
+Iterations / termination reason / target met:
+Total elapsed_wall_seconds / peak_rss_mb from result.json:
+Played quality: chips / mbb / percent of starting pot:
+Policy bytes; any stop/resume or import problem:
+Node result copied back and independently verified on Mac:
+
+CURRENT BOUNDARIES
+No real-hand Mac or node timing rows yet. Prior synthetic examples remain in
+RESULTS.md and workspace/phase3-validation; they are not a substitute.
+Use Enter hand or a direct late-street spot; export node jobs with the existing
+Download node job workflow, run bash run-node.sh 32, then import the result.
+Review the ten-hand log before choosing the three largest fixes or changing
+presets, pack sizes, or adding a razz_explorer range source.

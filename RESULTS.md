@@ -221,3 +221,27 @@ runtime/memory in FEEDBACK.txt, then fix the three biggest observed problems.
 Synthetic validation examples do not count as those ten hands. Original hand
 drafts still survive tab switches only; the Library saves converted spots and
 range labels. Private Git backup remains pending the repository URL.
+
+
+## 2026-12-07 — Phase 5 intake deferred; policy-switching maintenance
+
+No real hand histories were found in the product files/workspace; the sole
+saved user-workspace job is the retained full-range example. The user will
+supply histories later. Real-hand review remains **0/10**, and Phase 5 is NOT
+complete. FEEDBACK.txt now provides an intake register and per-hand Mac/node
+measurement fields. No pack-size, preset or razz_explorer decision is made.
+
+A previously observed engineering issue was reproduced: idle native RPC cleanup
+took 5.002228 seconds because PolicyClient sent SIGTERM, which sets the native
+cooperative solve flag without ending the idle input loop. The client then hit
+its wait timeout and killed the process. Closing stdin supplies EOF and allows
+normal exit; the bounded wait/kill fallback, stream cleanup, request lock and
+cache reset remain. The same isolated check took 0.001301 seconds with exit 0.
+This measures idle cleanup only, not full policy loading or overall switching.
+
+**8 product integration tests pass**, including a new real-native regression
+that requires clean exit (not forced kill), all streams closed, repeated cleanup
+and successful reopening. Source-only node execution/import and existing solve,
+practice, immutable resume and stop workflows also pass in that product suite.
+No solver numerical code changed. This is a maintenance patch, not a completed
+real-hand evaluation or one of three evidence-selected real-hand fixes.

@@ -34,7 +34,10 @@ This river-only measurement does not predict fifth-street or full-hand times.
 Phase 4 complete: Strategy -> By hand class, actual-reach frequencies and
 on-demand action/played EVs. Exclusive classes and zero-reach semantics shown.
 Current validation: 73 Python/native tests, 7 browser tests, builds/type checks.
-Next: phase 5, enter 10 real hands, log friction/runtime/memory in FEEDBACK.txt,
-then fix the three biggest observed problems. Synthetic tests are not real hands.
+Phase 5 real-hand review deferred by user until histories are provided: 0/10.
+FEEDBACK.txt is ready for hands, assumptions, friction and Mac/node measurements.
+One engineering fix: idle policy shutdown no longer waits five seconds; 8
+product integration tests pass, including clean exit and reopening.
+Next: review the real histories when supplied, then choose the top three fixes.
 Phase 0: baseline tagged v1.0-spot-solver; private remote/push awaits its URL.
 No new full-hand research campaign is scheduled.

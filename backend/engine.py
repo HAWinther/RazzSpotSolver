@@ -35,7 +35,13 @@ class PolicyClient:
     def close(self):
         with self.lock:
             if self.process:
-                self.process.terminate()
+                # Calls are serialized by this lock. An idle RPC process exits
+                # on EOF; SIGTERM is a cooperative solve flag and does not
+                # unblock its input loop.
+                try:
+                    self.process.stdin.close()
+                except OSError:
+                    pass
                 try:
                     self.process.wait(timeout=5)
                 except subprocess.TimeoutExpired:
