@@ -576,7 +576,7 @@ function App() {
                       setTab("Build spot");
                     }}
                   >
-                    Use this setup
+                    Copy and edit spot
                   </button>
                   {j.can_resume && j.status !== "running" && (
                     <button
