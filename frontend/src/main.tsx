@@ -114,7 +114,9 @@ function App() {
     usable = job?.has_policy;
   return (
     <>
-      <header>
+      <header
+        className={tab === "Practise" ? "practice-active-header" : undefined}
+      >
         <div>
           <span className="eyebrow">RAZZ / HEADS-UP</span>
           <h1>Spot solver</h1>
@@ -122,7 +124,7 @@ function App() {
         </div>
         <span className="badge">Local & node</span>
       </header>
-      <nav>
+      <nav className={tab === "Practise" ? "practice-navigation" : undefined}>
         {["Build spot", "Enter hand", "Library", "Strategy", "Practise"].map(
           (t) => (
             <button

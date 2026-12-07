@@ -97,6 +97,7 @@ export type View = {
     cards: (string | null)[];
     folded: boolean;
     paid: number;
+    round: number;
   }[];
 };
 export type Advice = {
@@ -104,6 +105,7 @@ export type Advice = {
   note: string;
   local_regret: number;
   chosen_action?: string;
+  comparison_tolerance?: number;
   policy: { actions: string[]; probabilities: number[] };
   actions: { action: string; ev: number; estimated_loss: number }[];
 };

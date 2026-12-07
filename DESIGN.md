@@ -149,3 +149,22 @@ The request is tied to the job/history/public draw/private filter. Moving to
 a different node does not automatically request its EV traversal. Raw holding
 rows remain available in a separately labelled table. New fields are derived
 from immutable played policies, with no checkpoint format or solve changes.
+
+## Practice table presentation
+
+PlayingCard renders local SVG faces and opaque backs from the public session
+view only. Rendering never reads internal hands. The first two card slots are
+lowered; seventh remains private without being confused with an initial hole
+card. The selected next-hand seat does not relabel an existing session.
+
+Front wagers use each seat's native round contribution, never cumulative paid.
+The centre shows total pot less uncollected round contributions; a separate
+line includes live wagers. User bet/raise/call chips appear while the action
+request runs, with a brief animation unless reduced motion is requested. The
+server response remains authoritative and failures clear the optimistic chips.
+
+Decision review uses native pre-action EV/loss, grading and comparison tolerance.
+Only graded choices exceeding that tolerance receive a mistake banner. Mixed
+choices inside tolerance are allowed; ungraded comparisons show measured EVs
+without a right/wrong claim. Frequencies map by action name, not row position.
+No solve, range, checkpoint or backend API semantics change in this UI update.

@@ -250,28 +250,6 @@ thead {
 a {
   color: #81dcc1;
 }
-.seat {
-  padding: 16px 0;
-}
-.cards {
-  display: flex;
-  gap: 8px;
-  margin-top: 10px;
-}
-.card {
-  background: #e7eff1;
-  color: #15232e;
-  border-radius: 7px;
-  padding: 13px 10px;
-  min-width: 45px;
-  text-align: center;
-  font-weight: 700;
-  font-size: 22px;
-}
-.card.hidden {
-  background: #344959;
-  color: #99b3c4;
-}
 footer {
   padding: 20px 0 35px;
   color: #8fa7b7;
@@ -313,8 +291,19 @@ code {
   }
 }
 
-.hand-action { padding: 14px 0; border-bottom: 1px solid #344959; }
-[hidden] { display: none !important; }
+.hand-action {
+  padding: 14px 0;
+  border-bottom: 1px solid #344959;
+}
+[hidden] {
+  display: none !important;
+}
 
-.class-summary { margin: 24px 0; padding: 16px 0; border-block: 1px solid #344959; }
-.class-summary tfoot { font-weight: 600; }
+.class-summary {
+  margin: 24px 0;
+  padding: 16px 0;
+  border-block: 1px solid #344959;
+}
+.class-summary tfoot {
+  font-weight: 600;
+}

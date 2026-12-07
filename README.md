@@ -123,3 +123,10 @@ pure Python physical-deal oracle. To verify mutation sensitivity explicitly:
 
 The mutation runs only in a disposable copy; it must fail all three physical
 reference comparisons. The production headers are left unchanged.
+
+Practise uses an illustrated heads-up table. Your two hole cards sit lower than
+up-cards; the opponent's private cards remain face down. Current-street wagers
+appear as chip stacks in front of each seat, then collect into the central pot.
+After acting, decision feedback shows measured EV loss and better options with
+the saved strategy's frequencies. Choices within the solve's tolerance are not
+marked as mistakes; insufficiently accurate solutions remain ungraded.

@@ -245,3 +245,30 @@ and successful reopening. Source-only node execution/import and existing solve,
 practice, immutable resume and stop workflows also pass in that product suite.
 No solver numerical code changed. This is a maintenance patch, not a completed
 real-hand evaluation or one of three evidence-selected real-hand fixes.
+
+
+## 2026-12-07 — Illustrated practice table and immediate decision review
+
+Practise now has opposite seats on an oval felt table, local SVG card faces,
+patterned backs, and a central pot. The first two hole cards sit 10px lower
+(8px on mobile). Private seventh stays masked for the opponent. Current-street
+wagers appear as chip stacks in front of the acting seat; closed-round chips
+collect into the pot. Cumulative paid is no longer shown as a wager.
+
+After acting, a graded mistake shows its measured chip loss and the better
+options with saved-policy frequencies. Mixed actions within the native solve
+tolerance are accepted. Inaccurate solves and missing tolerances remain
+ungraded. The detailed EV table highlights the chosen and preferred options.
+One real native test deliberately checks where betting is preferred: measured
+loss 4.236 chips, bet frequency 99.5%. This illustrates conditional decision
+feedback, not a new solve-quality result.
+
+Validation: TypeScript check and production build pass. All 12 browser tests
+pass, including the existing seven workflows and five new table/feedback
+checks. After the final action-name frequency and ungraded-label adjustment,
+all five new checks pass again. Desktop/mobile previews inspected; seven-card
+hands fit a 390px viewport, both hero seats work, and opponent private cards
+stay hidden. Tests also cover lowered hole-card geometry, wager placement and
+collection, a real graded mistake, mixed-action tolerance and ungraded cases.
+No native solver or backend code changed. These are synthetic UI checks;
+real-hand dogfooding remains deferred at 0/10.
