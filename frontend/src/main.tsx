@@ -41,9 +41,10 @@ function App() {
     [busy, setBusy] = useState(false),
     [plan, setPlan] = useState<Record<string, unknown> | null>(null),
     [download, setDownload] = useState(""),
-    [resume, setResume] = useState<string | null>(null),
     [handDerived, setHandDerived] = useState(false),
     [rangeNote, setRangeNote] = useState(manualRangeNote);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshMessage, setRefreshMessage] = useState("");
   const focusJob = useRef<string | null>(null);
   const [startedJob, setStartedJob] = useState("");
   useEffect(() => {
@@ -78,6 +79,44 @@ function App() {
     const id = setInterval(() => refresh().catch(() => {}), 2000);
     return () => clearInterval(id);
   }, []);
+  async function refreshLibrary() {
+    setRefreshing(true);
+    setError("");
+    try {
+      await refresh();
+      setRefreshMessage(`Updated at ${new Date().toLocaleTimeString()}.`);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setRefreshing(false);
+    }
+  }
+  function showStartedJob(j: Job) {
+    focusJob.current = j.id;
+    setStartedJob(j.id);
+    setJobs((previous) => [j, ...previous.filter((old) => old.id !== j.id)]);
+    setSelected(j.id);
+    setTab("Library");
+  }
+  async function continueIterations(source: Job) {
+    setBusy(true);
+    setError("");
+    try {
+      const continued = await api<Job>("/jobs", {
+        title: `${source.title.slice(0, 110)} continued`,
+        range_note: source.range_note || manualRangeNote,
+        spot: source.spot,
+        options: { ...source.options, keep_checkpoint: true },
+        resume_job: source.id,
+      });
+      showStartedJob(continued);
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function work(kind: string) {
     if (!spot) return;
     setBusy(true);
@@ -88,7 +127,7 @@ function App() {
         range_note: rangeNote,
         spot: effectiveSpot(spot),
         options,
-        resume_job: resume,
+        resume_job: null,
       };
       if (kind === "plan") setPlan(await api("/plan", body));
       else if (kind === "node") {
@@ -97,14 +136,7 @@ function App() {
         await refresh();
       } else {
         const j = await api<Job>("/jobs", body);
-        focusJob.current = j.id;
-        setStartedJob(j.id);
-        setJobs((previous) => [
-          j,
-          ...previous.filter((old) => old.id !== j.id),
-        ]);
-        setSelected(j.id);
-        setTab("Library");
+        showStartedJob(j);
         await refresh();
       }
     } catch (e) {
@@ -178,7 +210,6 @@ function App() {
               setSpot(next);
               setHandDerived(true);
               setRangeNote(handRangeNote);
-              setResume(null);
               setPlan(null);
               setTitle("Hand review from third street");
               setTab("Build spot");
@@ -215,7 +246,6 @@ function App() {
                       setSpot(structuredClone(p.spot));
                       setTitle(p.title);
                       setPlan(null);
-                      setResume(null);
                       setHandDerived(false);
                       setRangeNote(manualRangeNote);
                     }}
@@ -238,7 +268,7 @@ function App() {
               </div>
               <RootEntry
                 spot={spot}
-                locked={handDerived || !!resume}
+                locked={handDerived}
                 onChange={(next) => {
                   setSpot(next);
                   setPlan(null);
@@ -327,12 +357,6 @@ function App() {
                   ? `Root action prefix: ${spot.root_actions.join(" → ")}. Committed chips include these bets.`
                   : "Current street starts with no outstanding bet."}
               </p>
-              {resume && (
-                <p className="callout">
-                  Resuming saved iterations in a new solve. Keep the game
-                  unchanged.
-                </p>
-              )}
             </section>
             <div className="range-columns">
               {[0, 1].map((seat) => {
@@ -463,6 +487,9 @@ function App() {
           <section className="panel">
             <div className="row between">
               <h2>Saved spots</h2>
+              <button disabled={refreshing} onClick={refreshLibrary}>
+                {refreshing ? "Refreshing…" : "Refresh"}
+              </button>
               <label className="upload">
                 Import node result
                 <input
@@ -473,6 +500,11 @@ function App() {
                 />
               </label>
             </div>
+            <p className="subtle">
+              Progress updates automatically every two seconds. Refresh checks
+              now without leaving Library.
+            </p>
+            {refreshMessage && <p role="status">{refreshMessage}</p>}
             {jobs.length === 0 && (
               <p>No saved solves yet. Start with the quick example.</p>
             )}
@@ -540,24 +572,24 @@ function App() {
                       setSpot(structuredClone(j.spot));
                       setTitle(j.title + " copy");
                       setRangeNote(j.range_note || manualRangeNote);
-                      setResume(null);
                       setHandDerived(false);
                       setTab("Build spot");
                     }}
                   >
                     Use this setup
                   </button>
-                  {j.can_resume && (
+                  {j.can_resume && j.status !== "running" && (
                     <button
-                      onClick={() => {
-                        setSpot(structuredClone(j.spot));
-                        setTitle(j.title + " continued");
-                        setHandDerived(false);
-                        setRangeNote(j.range_note || manualRangeNote);
-                        setOptions(j.options);
-                        setResume(j.id);
-                        setTab("Build spot");
-                      }}
+                      disabled={
+                        busy ||
+                        jobs.some(
+                          (job) =>
+                            job.status === "running" ||
+                            job.status === "finalizing",
+                        )
+                      }
+                      onClick={() => continueIterations(j)}
+                      title={`Resume this checkpoint with up to ${j.options.iterations} more iterations and the same solve budget`}
                     >
                       Continue iterations
                     </button>

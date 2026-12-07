@@ -290,3 +290,23 @@ real solve -> visible/focused result -> browse -> practise, and invalid board ->
 visible/focused error. User library was inspected read-only; test jobs used a
 separate temporary workspace. Earlier 12-browser pass belongs to the preceding
 practice release, not a newly repeated full suite.
+
+
+## 2026-12-07 — Library refresh and direct continuation
+
+Library now has manual Refresh with busy/updated-time feedback alongside the
+existing two-second automatic polling. It refreshes data without page reload,
+tab navigation or resetting the current selection. Continue iterations now
+posts the saved spot, options and checkpoint ID directly; no Build spot detour.
+The resumed run keeps a checkpoint for further continuation and receives its own
+highlighted Library card. Its original result remains immutable. Removed the
+obsolete Build spot resume state so a normal new solve cannot accidentally
+inherit a prior continuation.
+
+TypeScript and production build pass. Three targeted browser checks pass:
+Library refresh/real checkpoint continuation, full solve/browse/practise, and
+visible validation errors. The native continuation advanced from 3 to 6 sweeps;
+request spot/options matched the saved job, the new checkpoint remained usable,
+and the original policy checksum and iteration count were unchanged. Refresh
+preserved a browser page marker and stayed in Library. Tests used an isolated
+temporary workspace. No backend or solver math changed.

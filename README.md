@@ -130,3 +130,10 @@ appear as chip stacks in front of each seat, then collect into the central pot.
 After acting, decision feedback shows measured EV loss and better options with
 the saved strategy's frequencies. Choices within the solve's tolerance are not
 marked as mistakes; insufficiently accurate solutions remain ungraded.
+
+Library has a Refresh button that updates progress without reloading the page.
+Progress also updates automatically every two seconds. Continue iterations
+resumes a saved checkpoint directly in Library, using the same boards, ranges,
+iteration/time limits and accuracy target. Iterations are additional to those
+already saved. The continued run keeps a new checkpoint and result; the original
+strategy remains available. Continuation requires a saved resumable checkpoint.
