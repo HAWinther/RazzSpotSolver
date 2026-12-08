@@ -39,7 +39,8 @@ FEEDBACK.txt is ready for hands, assumptions, friction and Mac/node measurements
 One engineering fix: idle policy shutdown no longer waits five seconds; 8
 product integration tests pass, including clean exit and reopening.
 Next: review the real histories when supplied, then choose the top three fixes.
-Phase 0: baseline tagged v1.0-spot-solver; private remote/push awaits its URL.
+Phase 0: baseline tagged v1.0-spot-solver. GitHub origin:
+https://github.com/HAWinther/RazzSpotSolver.git — GPL-3.0-only.
 No new full-hand research campaign is scheduled.
 
 Practice visual update: illustrated cards, opposite table seats, lower hole

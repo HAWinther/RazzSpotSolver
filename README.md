@@ -211,3 +211,9 @@ while reading/checking the policy, separate quality-verification stages and
 elapsed time. Class-EV calculations show an indeterminate progress bar because
 no measurable completion percentage is available. The indicator disappears
 when the requested view is ready or an error is shown.
+
+## License
+
+Razz Spot Solver is licensed under the [GNU General Public License version 3](LICENSE)
+(SPDX: GPL-3.0-only). Third-party dependencies retain their respective licenses;
+`vendor/json.hpp` is MIT-licensed and retains its original notices.

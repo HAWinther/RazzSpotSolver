@@ -610,3 +610,12 @@ Strategy acting-seat headings now include public board ranks, e.g.
 “Street 5 · Seat 1 (K78) to act”. Fifth-root reviews append the selected public
 sixth card on later streets; private cards are never included. Frontend-only.
 TypeScript/build and five existing strategy/late-street browser checks pass.
+
+## 2026-12-08 — GitHub and GPL-3.0
+
+Configured https://github.com/HAWinther/RazzSpotSolver.git as origin for the
+product branch, published as main. Added the unmodified GNU GPL version 3 text,
+GPL-3.0-only frontend metadata and README notice; retained vendored MIT notices.
+Node source bundles include LICENSE. Generated dependencies/builds, user solves
+and study workspaces remain excluded. No study branch or local runtime data is
+included in this push.

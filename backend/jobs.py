@@ -205,6 +205,7 @@ def bundle(body: SolveInput) -> tuple[dict, Path]:
     archive = job_dir(job["id"]) / "node-job.tar.gz"
     with tarfile.open(archive, "w:gz") as tar:
         files = [
+            ROOT / "LICENSE",
             ROOT / "CMakeLists.txt",
             *sorted((ROOT / "engine").glob("*.h")),
             ROOT / "engine/main.cpp",
