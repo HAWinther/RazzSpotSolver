@@ -745,35 +745,6 @@ nav.practice-navigation {
   }
 }
 
-.policy-load {
-  border: 1px solid #44685f;
-  border-radius: 10px;
-  background: #17352f;
-  padding: 14px 18px;
-  margin-bottom: 14px;
-}
-.policy-load .row {
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.policy-load strong {
-  color: #c8f0df;
-  font-size: 14px;
-}
-.policy-load span,
-.policy-load small {
-  color: #a6c5b8;
-  font-size: 12px;
-}
-.policy-load progress {
-  display: block;
-  width: 100%;
-  height: 10px;
-  margin: 10px 0 5px;
-  accent-color: #81dcc1;
-}
-
 .decision-feedback {
   padding: 0;
   overflow: hidden;

@@ -94,3 +94,7 @@ repeat stop/continue/delete while saving. Existing finalization arithmetic intac
 Strategy: triangular rank-holding grid with proportional action colours, exact
 percentages on selection, reach-weighted seventh-card aggregation and grey zero
 reach. Detailed rows retained; Bricked classification explained inline.
+
+Strategy now shares Practice's real policy-load progress: percentages for
+byte-based phases, stage names and elapsed time; indeterminate during quality
+checks or class-EV calculations. Frontend-only change, no solver changes.

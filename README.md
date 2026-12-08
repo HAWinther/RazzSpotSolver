@@ -205,3 +205,9 @@ at its last committed iteration, followed by measurement, checkpoint writing
 and playable-policy verification. Large spots may take several minutes to finish
 these steps. The page shows the stage, keeps polling and disables repeated stop,
 continuation and deletion while saving. Keep the app running until it finishes.
+
+Strategy uses the same loading indicator as Practice: actual byte percentages
+while reading/checking the policy, separate quality-verification stages and
+elapsed time. Class-EV calculations show an indeterminate progress bar because
+no measurable completion percentage is available. The indicator disappears
+when the requested view is ready or an error is shown.

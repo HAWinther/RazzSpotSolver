@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./types";
+import "./PolicyLoadProgress.css";
 
 type Progress = { stage: string; completed: number; total: number };
 const labels: Record<string, string> = {
@@ -15,9 +16,11 @@ const labels: Record<string, string> = {
 export default function PolicyLoadProgress({
   jobId,
   activity,
+  view = "practice",
 }: {
   jobId: string;
   activity: string;
+  view?: "practice" | "strategy";
 }) {
   const [progress, setProgress] = useState<Progress | null>(null);
   const [elapsed, setElapsed] = useState(0);
@@ -52,10 +55,14 @@ export default function PolicyLoadProgress({
   const percent = determinate
     ? Math.min(100, Math.floor((100 * progress!.completed) / progress!.total))
     : undefined;
-  const label = labels[progress?.stage ?? ""] || activity;
+  const label =
+    progress?.stage === "preparing_table" && view === "strategy"
+      ? "Preparing strategy view…"
+      : labels[progress?.stage ?? ""] || activity;
   const loading =
     progress && !["idle", "ready", "failed"].includes(progress.stage);
-  if (activity !== "Preparing your hand…" && !loading) return null;
+  if (view === "practice" && activity !== "Preparing your hand…" && !loading)
+    return null;
   return (
     <div className="policy-load" aria-label="Strategy loading">
       <div className="row between">
@@ -76,8 +83,8 @@ export default function PolicyLoadProgress({
       )}
       {progress?.stage === "checking_quality" && (
         <small>
-          The saved strategy is loaded; checking its exact quality before
-          dealing.
+          The saved strategy is loaded; checking its exact quality before{" "}
+          {view === "practice" ? "dealing." : "displaying it."}
         </small>
       )}
     </div>

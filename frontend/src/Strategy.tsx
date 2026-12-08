@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import HoldingGrid from "./HoldingGrid";
+import PolicyLoadProgress from "./PolicyLoadProgress";
 import {
   actionLabel,
   api,
@@ -66,11 +67,15 @@ export default function Strategy({ job }: { job: Job }) {
         </button>
       </div>
       {busy && (
-        <p role="status">
-          {includeEvs
-            ? "Computing class EVs against the saved strategy…"
-            : "Loading and checking the saved strategy…"}
-        </p>
+        <PolicyLoadProgress
+          jobId={job.id}
+          view="strategy"
+          activity={
+            includeEvs
+              ? "Computing class EVs against the saved strategy…"
+              : "Loading and checking the saved strategy…"
+          }
+        />
       )}
       {error && (
         <p className="error" role="alert">

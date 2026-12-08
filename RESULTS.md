@@ -590,3 +590,18 @@ reply, save-stage controls across reloads, weighted 25%/75% seventh-card mixes,
 zero-reach cells, and sixth/seventh filtering. TypeScript, production build and
 diff checks pass; screenshots inspected. Solver arithmetic unchanged. Main app
 restarted only after it was idle; test server uses disposable storage.
+
+## 2026-12-08 — Strategy loading progress
+
+Strategy now reuses the native policy-loading progress endpoint and shared
+Practice indicator: real byte-based percentages, stage labels and elapsed time.
+Pending view/class-EV work remains indeterminate when no measurable percentage
+exists. Polling stops and the indicator disappears when the browse completes.
+Shared styles were moved into the component stylesheet. Backend/solver unchanged.
+
+Nine targeted browser tests pass: Strategy and Practice loading percentages,
+quality-verification phase and polling cleanup, class summaries/triangle, and
+all five practice-table checks. Progress presentation uses delayed real browse
+responses with controlled stage samples; existing native progress tests cover
+actual counters. TypeScript, production build and diff checks pass; screenshot
+inspected. Updated frontend is served by the existing app; no restart required.
