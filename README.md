@@ -192,3 +192,16 @@ stopping. Local checks add work to quality measurements; missing coverage
 prevents success. Checkpoints continue training; policies without one start
 fresh with the same spot and selected cases. Node imports independently
 remeasure local targets. Existing policies retain their original grading limit.
+
+The private-holding strategy view is a triangular 91-cell rank grid. Each cell
+uses proportional action colours; select it for exact percentages. Seventh-card
+rows combine using their actual node-reach probabilities, or follow the selected
+seventh-card filter. Grey cells are outside the range or have zero reach; no
+frequency is inferred there. The detailed table remains expandable. “Bricked”
+is defined beside the hand-class summary using the classifier's exclusive rules.
+
+Stop and save acknowledges immediately and switches to Saving. Training stops
+at its last committed iteration, followed by measurement, checkpoint writing
+and playable-policy verification. Large spots may take several minutes to finish
+these steps. The page shows the stage, keeps polling and disables repeated stop,
+continuation and deletion while saving. Keep the app running until it finishes.

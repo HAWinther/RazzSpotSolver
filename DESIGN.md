@@ -245,3 +245,19 @@ ungraded reasons are subordinate. Successful action replies increment a browser
 session score keyed by immutable strategy job ID. Advice does not increment it.
 Accuracy excludes ungraded choices; EV-loss sums are distinguished from winnings.
 Recent decision EVs and reset are available.
+
+## Saving lifecycle and holding grid
+
+Stop requests persist an acknowledgement and a native stop marker. Library
+snapshots derive finalizing status from the marker or native evaluation/save
+stages; terminal status is never overridden. The UI also acknowledges the click
+before its HTTP request completes and recognizes save stages from older servers.
+No process is killed by Stop and save. Finalization retains its existing bounded
+measurement/export path.
+
+Holding-grid colours aggregate policy rows by private rank pair, weighted by
+range_probability from the existing card-removal/reach calculation. This handles
+multiple seventh-card rows without an unweighted average. Zero reach is grey.
+Selecting a cell reveals exact percentages; the detailed per-seventh table stays
+available and expanded across filter updates. Class labels and solver arithmetic
+are unchanged; Bricked is explained inline from hand_class_id semantics.

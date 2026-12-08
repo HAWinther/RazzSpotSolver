@@ -98,6 +98,9 @@ test("review a hand facing sixth and seventh street bets", async ({ page }) => {
       page.getByRole("button", { name: "call →", exact: true }),
     ).toBeVisible();
     if (street === 7) {
+      await page
+        .getByText("Detailed holding frequencies", { exact: true })
+        .click();
       await expect(
         page.getByRole("columnheader", {
           name: "Private seventh",

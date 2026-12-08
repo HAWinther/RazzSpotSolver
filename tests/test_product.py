@@ -213,6 +213,7 @@ def test_stop_preserves_last_complete_iteration(client, tmp_path):
     else:
         pytest.fail("No completed iteration reported")
     assert client.post(f"/api/jobs/{identifier}/stop").status_code == 200
+    assert jobs.get_job(identifier)["stop_requested"]
     stopped = wait_job(client, identifier)
     assert stopped["result"]["reason"] == "stopped"
     continued = body()

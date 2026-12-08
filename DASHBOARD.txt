@@ -88,3 +88,9 @@ Independent grading tolerance; Library can train toward overall gap, up to eight
 frozen saved-decision local regrets, or both. Whole-spot training unchanged.
 Local targets are remeasured on exported policies and independently on import.
 Validation and local deployment recorded in RESULTS.md.
+
+Stop/save: immediate acknowledgement, explicit finalization stages and disabled
+repeat stop/continue/delete while saving. Existing finalization arithmetic intact.
+Strategy: triangular rank-holding grid with proportional action colours, exact
+percentages on selection, reach-weighted seventh-card aggregation and grey zero
+reach. Detailed rows retained; Bricked classification explained inline.

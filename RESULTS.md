@@ -565,3 +565,28 @@ including correct/mistake scoring, reset and persistence, subordinate ungraded
 feedback and a real local-target Library training flow. TypeScript, production
 build and diff whitespace checks pass. Release float32/float64 binaries built.
 No performance speedup or full-hand quality claim. User saves preserved.
+
+## 2026-12-08 — Stop acknowledgement and triangular holding view
+
+The reported solve had already stopped training at 27 iterations and had a
+resume checkpoint; it was finalizing the played policy while Library still
+labelled it running. Stop now acknowledges immediately, persists the request,
+and displays finalizing status across refreshes. Stage messages distinguish
+measurement, resume-checkpoint saving and played-policy writing/checking. Repeat
+stop, continuation and deletion are disabled during finalization. No force-kill
+or change to training/finalization arithmetic was introduced.
+
+Strategy now displays all 91 private rank pairs in a triangular grid. Coloured
+widths represent action frequencies. Seventh-card rows combine using actual
+node-reach weights rather than equal weights. Grey cells are outside the range
+or have zero reach. Selection gives exact percentages; the detailed table
+remains expandable and stays expanded across seventh-card filter updates.
+Bricked is explained inline from the existing exclusive classifier definition.
+
+Validation: 12 product/loading tests plus four finalization-state tests pass;
+the real stop test resumes its checkpoint and matches a fresh solve. All 19
+browser tests pass, including immediate stop acknowledgement before the HTTP
+reply, save-stage controls across reloads, weighted 25%/75% seventh-card mixes,
+zero-reach cells, and sixth/seventh filtering. TypeScript, production build and
+diff checks pass; screenshots inspected. Solver arithmetic unchanged. Main app
+restarted only after it was idle; test server uses disposable storage.

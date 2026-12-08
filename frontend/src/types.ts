@@ -45,6 +45,7 @@ export type Job = {
   status: string;
   location: string;
   created: number;
+  stop_requested?: boolean;
   has_policy: boolean;
   can_resume: boolean;
   bytes: number;
@@ -82,6 +83,7 @@ export type ClassSummary = {
   policy_ev: number | null;
 };
 export type StrategyRow = {
+  range_probability?: number;
   holding: string[];
   seventh: string | null;
   covered: boolean;

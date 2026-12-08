@@ -40,6 +40,7 @@ test("build, solve, browse and practise a full-deck conditional spot", async ({
   await expect(
     page.locator(".panel:visible").getByText(/Street 5 · Seat/),
   ).toBeVisible();
+  await page.getByText("Detailed holding frequencies", { exact: true }).click();
   await expect(
     page.getByRole("columnheader", { name: "Hidden holding" }),
   ).toBeVisible();

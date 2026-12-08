@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import HoldingGrid from "./HoldingGrid";
 import {
   actionLabel,
   api,
@@ -15,6 +16,7 @@ export default function Strategy({ job }: { job: Job }) {
     [draw, setDraw] = useState(["A", "2"]),
     [seventh, setSeventh] = useState(""),
     [evNode, setEvNode] = useState("");
+  const [holdingDetails, setHoldingDetails] = useState(false);
   const [data, setData] = useState<Browse | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -173,6 +175,12 @@ export default function Strategy({ job }: { job: Job }) {
                     EVs are net chips including committed contributions,
                     following the saved continuation.
                   </p>
+                  <p className="subtle">
+                    “Bricked” here means fewer than five distinct ranks, no
+                    four-card draw to an 8-low or better (while a card remains),
+                    and the latest card did not pair an existing rank. Made lows
+                    and qualifying draws are classified first.
+                  </p>
                   {!data.summary.reachable ? (
                     <p className="callout">
                       This view has zero reach under the saved strategy.
@@ -262,41 +270,54 @@ export default function Strategy({ job }: { job: Job }) {
                 Average action frequencies by private holding. Unreached rows
                 and off-path choices are not independent equilibrium guarantees.
               </p>
-              <div className="table-scroll">
-                <table aria-label="Private holding strategy">
-                  <thead>
-                    <tr>
-                      <th scope="col">Hidden holding</th>
-                      {data.street === 7 && (
-                        <th scope="col">Private seventh</th>
-                      )}
-                      {data.actions.map((a) => (
-                        <th scope="col" key={a}>
-                          {actionLabel(a)}
-                        </th>
-                      ))}
-                      <th scope="col">Coverage</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.rows.map((r, i) => (
-                      <tr key={i}>
-                        <th scope="row">{r.holding.join("")}</th>
-                        {data.street === 7 && <td>{r.seventh}</td>}
-                        {r.probabilities.map((p, k) => (
-                          <td key={k}>
-                            <div className="bar">
-                              <span style={{ width: `${p * 100}%` }} />
-                            </div>
-                            {(p * 100).toFixed(1)}%
-                          </td>
+              <HoldingGrid
+                key={nodeKey}
+                rows={data.rows}
+                actions={data.actions}
+              />
+              <details
+                open={holdingDetails}
+                onToggle={(event) =>
+                  setHoldingDetails(event.currentTarget.open)
+                }
+              >
+                <summary>Detailed holding frequencies</summary>
+                <div className="table-scroll">
+                  <table aria-label="Private holding strategy">
+                    <thead>
+                      <tr>
+                        <th scope="col">Hidden holding</th>
+                        {data.street === 7 && (
+                          <th scope="col">Private seventh</th>
+                        )}
+                        {data.actions.map((a) => (
+                          <th scope="col" key={a}>
+                            {actionLabel(a)}
+                          </th>
                         ))}
-                        <td>{r.covered ? "Visited" : "Unreached"}</td>
+                        <th scope="col">Coverage</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {data.rows.map((r, i) => (
+                        <tr key={i}>
+                          <th scope="row">{r.holding.join("")}</th>
+                          {data.street === 7 && <td>{r.seventh}</td>}
+                          {r.probabilities.map((p, k) => (
+                            <td key={k}>
+                              <div className="bar">
+                                <span style={{ width: `${p * 100}%` }} />
+                              </div>
+                              {(p * 100).toFixed(1)}%
+                            </td>
+                          ))}
+                          <td>{r.covered ? "Visited" : "Unreached"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
             </>
           )}
         </>

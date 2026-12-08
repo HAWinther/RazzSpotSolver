@@ -349,3 +349,51 @@ code {
 .continuation-panel button.primary:hover:not(:disabled) {
   background: #9ce5cc;
 }
+
+.holding-triangle {
+  display: grid;
+  grid-template-columns: 25px repeat(13, minmax(38px, 1fr));
+  gap: 4px;
+  min-width: 610px;
+  max-width: 940px;
+  margin: 15px 0;
+}
+.holding-triangle button {
+  min-height: 40px;
+  padding: 5px 0;
+  border: 1px solid #52646a;
+  border-radius: 5px;
+  color: #fff;
+  font-weight: 700;
+  text-shadow: 0 1px 3px #000;
+}
+.holding-triangle button[aria-pressed="true"] {
+  outline: 3px solid #ffdc8a;
+  outline-offset: 0;
+}
+.holding-triangle button:disabled {
+  opacity: 0.45;
+}
+.holding-axis {
+  text-align: center;
+  align-self: center;
+  color: #b6c9c5;
+}
+.holding-legend {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin: 15px 0;
+  font-size: 13px;
+}
+.holding-legend i {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.holding-map > .table-scroll {
+  max-height: none;
+}

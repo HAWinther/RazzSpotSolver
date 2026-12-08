@@ -185,6 +185,9 @@ def stop(identifier: str):
         if identifier not in PROCESSES:
             return
         (job_dir(identifier) / "result.json.stop").touch()
+        job = get_job(identifier)
+        job["stop_requested"] = True
+        save_job(job)
 
 
 def bundle(body: SolveInput) -> tuple[dict, Path]:

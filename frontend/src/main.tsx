@@ -33,6 +33,18 @@ const defaults: Options = {
   stop_when: "global",
   keep_checkpoint: false,
 };
+function saving(job: Job) {
+  return (
+    job.status === "finalizing" ||
+    (job.status === "running" &&
+      (job.stop_requested ||
+        [
+          "evaluating",
+          "saving_resume_checkpoint",
+          "saving_and_checking_policy",
+        ].includes(job.progress?.state || "")))
+  );
+}
 function App() {
   const [tab, setTab] = useState("Build spot"),
     [presets, setPresets] = useState<Preset[]>([]),
@@ -47,6 +59,7 @@ function App() {
     [download, setDownload] = useState(""),
     [handDerived, setHandDerived] = useState(false),
     [rangeNote, setRangeNote] = useState(manualRangeNote);
+  const [stopping, setStopping] = useState<string[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshMessage, setRefreshMessage] = useState("");
   const focusJob = useRef<string | null>(null);
@@ -546,21 +559,28 @@ function App() {
               >
                 {startedJob === j.id && (
                   <p className="solve-notice" role="status">
-                    {j.status === "running"
-                      ? "Solving on this Mac… Progress updates here automatically."
-                      : j.status === "ready"
-                        ? "Solve finished. Your strategy is ready to browse or practise."
-                        : j.status === "partial"
-                          ? "Solve saved at its limit. You can browse or practise the ungraded strategy."
-                          : j.status === "failed"
-                            ? "The solve could not finish. See the error below."
-                            : "Solve stopped. See the result below."}
+                    {saving(j) ||
+                    (j.status === "running" && stopping.includes(j.id))
+                      ? "Training is stopping or has finished. Saving and checking the strategy; this can take several minutes for large spots."
+                      : j.status === "running"
+                        ? "Solving on this Mac… Progress updates here automatically."
+                        : j.status === "ready"
+                          ? "Solve finished. Your strategy is ready to browse or practise."
+                          : j.status === "partial"
+                            ? "Solve saved at its limit. You can browse or practise the ungraded strategy."
+                            : j.status === "failed"
+                              ? "The solve could not finish. See the error below."
+                              : "Solve stopped. See the result below."}
                   </p>
                 )}
                 <div className="row between">
                   <h3>{j.title}</h3>
                   <span className="badge">
-                    {j.status} · {j.location}
+                    {saving(j) ||
+                    (j.status === "running" && stopping.includes(j.id))
+                      ? "Saving strategy"
+                      : j.status}{" "}
+                    · {j.location}
                   </span>
                 </div>
                 <p>
@@ -600,6 +620,20 @@ function App() {
                       </p>
                     );
                   })()}
+                {(saving(j) ||
+                  (j.status === "running" && stopping.includes(j.id))) && (
+                  <p role="status" className="solve-notice">
+                    {j.progress?.state === "saving_resume_checkpoint"
+                      ? "Saving the resume checkpoint…"
+                      : j.progress?.state === "saving_and_checking_policy"
+                        ? "Writing and checking the playable strategy…"
+                        : j.progress?.state === "evaluating"
+                          ? "Measuring the last completed strategy…"
+                          : "Stop requested. Finishing the last completed strategy…"}{" "}
+                    This can take several minutes for large spots. Keep the app
+                    running. No further training iterations will be started.
+                  </p>
+                )}
                 {j.range_note && <p className="subtle">{j.range_note}</p>}
                 {j.error && <p className="error">{j.error}</p>}
                 <div className="row wrap">
@@ -635,29 +669,38 @@ function App() {
                   >
                     Copy and edit spot
                   </button>
-                  {(j.can_resume || j.has_policy) && j.status !== "running" && (
-                    <ContinueSolve
-                      job={j}
-                      disabled={
-                        busy ||
-                        jobs.some(
-                          (job) =>
-                            job.status === "running" ||
-                            job.status === "finalizing",
-                        )
-                      }
-                      onContinue={(next) => continueIterations(j, next)}
-                    />
-                  )}
-                  {j.status === "running" ? (
+                  {(j.can_resume || j.has_policy) &&
+                    !["running", "finalizing"].includes(j.status) && (
+                      <ContinueSolve
+                        job={j}
+                        disabled={
+                          busy ||
+                          jobs.some(
+                            (job) =>
+                              job.status === "running" ||
+                              job.status === "finalizing",
+                          )
+                        }
+                        onContinue={(next) => continueIterations(j, next)}
+                      />
+                    )}
+                  {["running", "finalizing"].includes(j.status) ? (
                     <button
-                      onClick={() =>
-                        api(`/jobs/${j.id}/stop`, {})
-                          .then(refresh)
-                          .catch((e) => setError(e.message))
-                      }
+                      disabled={saving(j) || stopping.includes(j.id)}
+                      onClick={async () => {
+                        setStopping((old) => [...old, j.id]);
+                        try {
+                          await api(`/jobs/${j.id}/stop`, {});
+                          await refresh();
+                        } catch (e) {
+                          setStopping((old) => old.filter((id) => id !== j.id));
+                          setError((e as Error).message);
+                        }
+                      }}
                     >
-                      Stop and save
+                      {saving(j) || stopping.includes(j.id)
+                        ? "Saving…"
+                        : "Stop and save"}
                     </button>
                   ) : (
                     <button

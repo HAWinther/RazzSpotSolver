@@ -41,6 +41,11 @@ def list_jobs() -> list[dict]:
                 progress = path.parent / "result.json.progress.json"
                 if progress.exists():
                     job["progress"] = json.loads(progress.read_text())
+                job["stop_requested"] = job.get("stop_requested", False) or (path.parent / "result.json.stop").exists()
+                if job["stop_requested"] or job.get("progress", {}).get("state") in {
+                    "evaluating", "saving_resume_checkpoint", "saving_and_checking_policy"
+                }:
+                    job["status"] = "finalizing"
             job["bytes"] = sum(
                 p.stat().st_size for p in path.parent.iterdir() if p.is_file()
             )

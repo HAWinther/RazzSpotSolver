@@ -206,3 +206,62 @@ test("an already solved spot suggests a tighter target and can run more than 25 
     page.getByRole("heading", { name: "Saved spots", exact: true }),
   ).toBeVisible();
 });
+
+test("stop acknowledges immediately and saving hides unsafe controls", async ({
+  page,
+  request,
+}) => {
+  const presets = await (await request.get("/api/presets")).json();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const job = {
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    title: "Stop acknowledgement",
+    spot: presets[0].spot,
+    options: {
+      iterations: 500,
+      seconds: 120,
+      memory_mb: 1024,
+      threads: 1,
+      target_pot_fraction: 0.01,
+    },
+    status: "running",
+    location: "mac",
+    created: 1,
+    has_policy: false,
+    can_resume: true,
+    bytes: 0,
+    progress: { state: "solving", iterations: 27 },
+  };
+  await page.route("**/api/jobs", (route) => route.fulfill({ json: [job] }));
+  await page.route(`**/api/jobs/${job.id}/stop`, async (route) => {
+    await gate;
+    job.progress.state = "saving_and_checking_policy";
+    await route.fulfill({ json: { ok: true } });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  const entry = page.locator(`#job-${job.id}`);
+  await entry
+    .getByRole("button", { name: "Stop and save", exact: true })
+    .click();
+  await expect(
+    entry.getByRole("button", { name: "Saving…", exact: true }),
+  ).toBeDisabled();
+  await expect(entry.getByRole("status")).toContainText("Stop requested");
+  release();
+  await expect(entry.getByRole("status")).toContainText("Writing and checking");
+  await expect(
+    entry.getByRole("button", { name: "Continue iterations", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    entry.getByRole("button", { name: "Delete", exact: true }),
+  ).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await expect(
+    entry.getByRole("button", { name: "Saving…", exact: true }),
+  ).toBeDisabled();
+});
