@@ -691,3 +691,71 @@ authors’ alternation overview:
 https://www.cs.cmu.edu/~sandholm/cs15-888F25/CFRspeedups-Slides.pdf
 Next useful comparison: reproduce the user’s exact spot and target with both
 solvers, including iteration definitions and exported-policy quality.
+
+## 2026-12-08 — Full-range cap-four fifth readiness
+
+Three frozen conditional HU games: K78/269 uniform, K77/269 uniform, K78/269
+with symmetric full-support low-card-biased weights. All have 91x91 holdings,
+starting pot 18, big bet 8, cap four, alternating DCFR (1.5,0,2), float32 tables,
+double values/BR, eight threads. No checkpoint writes; played policies retained.
+Nonuniform weights are synthetic analysis priors, not inferred early-street GTO
+ranges. Manifest, engine hash, exact inputs, plans, native curves and sampled
+observable decisions are retained in:
+workspace/validation/2026-12-08-fifth-readiness/
+
+Before running, the gate was frozen: exported-policy exact gap <=0.1% of pot;
+<=600 seconds end to end; >=90% grading on seeded on-policy observations at the
+separate 1%-of-pot grading tolerance; observations on all remaining streets.
+The native training budget was 600s with independent bounded finalization.
+Each case used eight fixed seeds per seat per mode: 16 profile hands plus 16
+passive check/call stress hands. Counts below are observations, correlated within
+hands; they are not all-information-set guarantees or confidence intervals.
+
+| Case | Sweeps | End-to-end seconds | Exported gap (% pot) | Profile graded | Passive graded | Gate |
+|---|---:|---:|---:|---:|---:|---|
+| unpaired | 98 | 647.7 | 0.109264 | 36/36 | 23/50 | failed |
+| paired | 100 | 641.6 | 0.060706 | 17/17 | 31/49 | failed |
+| nonuniform | 55 | 646.3 | 0.394393 | 23/26 | 27/52 | failed |
+
+All policies were independently measured after uint16 quantization. The paired
+case reached the accuracy target; uniform ended just above it; nonuniform did
+not reach it. Both uniform cases narrowly exceeded the end-to-end time gate,
+including about 40–45 seconds of finalization. The cohort did not pass, so the
+larger trainer-pack expansion was not launched and no certified pack was released.
+All three measured policies remain available in Library under Readiness titles.
+
+The nonuniform timing is environmentally confounded. During that run, a 33.8s
+vm_stat sample measured 246.4 MiB/s swap-in, 223.4 MiB/s swap-out, 435.6 MiB/s
+decompression and 454.4 MiB/s compression. pmset reported CPU_Speed_Limit=65
+(with no recorded thermal warning). These resource conditions were not recorded
+for the first two cases; no clean per-range speed comparison is claimed. The
+nonuniform and uniform games have the same numeric table size, 4,989,336,320
+bytes. Their timing difference cannot be attributed to algorithmic range scaling
+from this run. Resource sample is saved beside the third result. No unrelated
+process was stopped or changed.
+
+On-policy grading passed 100%, 100%, and 88.5% of sampled observations. Passive
+path grading was 46.0%, 63.3%, and 51.9%. At the stricter 0.1%-pot LOCAL threshold,
+profile samples passing were 14/36, 15/17 and 4/26 respectively; this tests local
+regret only and does not override global/coverage requirements. Passive maximum
+local regrets reached 8.02 and 17.56 chips in the first two cases. Improving the
+overall gap alone does not establish reliable grading after arbitrary deviations.
+The existing ungraded fallback is correctly retaining that distinction.
+
+The standard-library runner scripts/benchmark_fifth_readiness.py preserves
+existing Library jobs and measures native solve/export and seeded grading
+separately. A disposable narrow-range end-to-end control passed before the full
+runs; it is not included in numerical conclusions. Three app/native solves and
+96 seeded hands completed. No solver arithmetic or browser code changed.
+
+A source-only node-batch.tar.gz (about 199 KiB) is prepared in the campaign
+directory. It builds once, runs the same three cases sequentially at 32 threads
+with up to 30 minutes training per case, measures the exported policy, assesses
+the same seeds and writes results/summary.json plus standard per-case import
+archives. Run in a new directory with: bash run-batch.sh 32. Archive paths, source
+hashes, Python/shell syntax and normalized requests were verified. It has NOT
+been run on the node. SSH hostname and working directory were requested.
+
+Next: obtain a clean node measurement to finish the 0.1% target; then address
+local grading after deviations before claiming a broadly reliable full-runout
+trainer pack. Full-hand research remains parked.

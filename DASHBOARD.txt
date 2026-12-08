@@ -105,3 +105,13 @@ staged regret update, while publishing only complete two-traversal sweeps. Old
 checkpoints retain simultaneous updates; fresh solves use alternating. Exact
 convergence comparisons show substantial, spot-dependent gains. See RESULTS.md
 for measured gaps, timing limits and validation. No full-hand claim.
+
+Cap-four fifth readiness campaign complete (2026-12-08):
+workspace/validation/2026-12-08-fifth-readiness; three fixed 91x91 cases.
+Exported gaps: unpaired 0.1093% in 647.7s; paired 0.0607% in 641.6s;
+nonuniform 0.3944% in 646.3s (heavy active paging; not a clean timing).
+Graded profile observations: 36/36, 17/17, 23/26; passive: 23/50, 31/49, 27/52.
+Frozen <=0.1%/<=600s/cohort grading gate failed; no larger pack released.
+All three policies remain in Library. Source-only node-batch.tar.gz ready;
+SSH host/path requested. Node has not run. Off-path grading remains a separate
+limitation. No new full-hand research or UI work.

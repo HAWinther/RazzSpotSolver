@@ -246,3 +246,20 @@ Run timings without other compute jobs. Each curve uses exact best responses;
 iteration count, training time and wall time including quality checks are saved
 separately. Equal-iteration gains depend on the spot and are not a universal
 wall-time speedup.
+
+The larger fifth-street readiness campaign runs through the app (one solve at a
+time) and leaves each result in Library:
+
+```sh
+python3 scripts/benchmark_fifth_readiness.py \
+  --output workspace/validation/fifth-readiness-run
+```
+
+It freezes unpaired, paired and nonuniform 91x91 cap-four cases, targets 0.1%
+of starting pot, measures end-to-end solve time, and assesses fixed seeded
+profile-play and passive-path hands separately. Default grading stays at 1%
+of pot. The predeclared pack gate requires the target, <=600 seconds including
+export, >=90% graded profile observations and samples on each remaining street.
+These sampling checks do not certify every decision. `--quick` is a narrow-range
+workflow control and should use a disposable app workspace; it is excluded from
+readiness conclusions. Existing Library jobs are preserved.
