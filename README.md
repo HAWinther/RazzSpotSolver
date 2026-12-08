@@ -162,3 +162,10 @@ cmake --build build-float64 -j 2
 
 `RAZZ_FLOAT32=OFF ./setup.sh` opts out when using setup. See RESULTS.md for the
 measured precision trade-off. Both default binaries should be kept together.
+
+Practise shows loading feedback on the first New hand: file checking, card-data
+construction, strategy decoding and exact quality verification. File checking
+and decoding show genuine percentages and MiB counts; other stages show elapsed
+time and an indeterminate bar. A completed read is followed by quality checks,
+so 100% decoded does not mean the hand is ready yet. Cached betting actions do
+not flash a loading panel. Loading still checks file integrity and exact quality.

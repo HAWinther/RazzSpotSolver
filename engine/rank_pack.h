@@ -657,7 +657,13 @@ struct RankPracticePack {
 };
 
 inline std::unique_ptr<RankPracticePack> load_rank_pack(
-    const std::string &path, size_t memory = 2048, std::function<void()> check = []() {}) {
+    const std::string &path, size_t memory = 2048, std::function<void()> check = []() {},
+    std::function<void(const std::string &, uint64_t, uint64_t)> progress = {}) {
+    auto report = [&](const std::string &stage, uint64_t done = 0, uint64_t total = 0) {
+        if (progress)
+            progress(stage, done, total);
+    };
+    report("building_card_data");
     require(is_compressed_checkpoint(path), "Practice pack requires compressed CP4");
     auto header = read_stream_checkpoint_header(path);
     require(header.at("native_format") == "rank-trainer-pack-v1" &&
@@ -708,6 +714,9 @@ inline std::unique_ptr<RankPracticePack> load_rank_pack(
     read_header = true;
     validate_checkpoint_container(h, true);
     require(h == header, "Practice header changed");
+    uint64_t decoded = 0, published = 0;
+    const uint64_t total_data = p->weights.size() * sizeof(uint16_t) + p->coverage.size();
+    report("reading_strategy", 0, total_data);
     auto read = [&](const std::string &name, auto &v, uint64_t maximum) {
         for (size_t offset = 0; offset < v.size(); offset += rank_checkpoint_chunk) {
             auto row = record();
@@ -720,12 +729,18 @@ inline std::unique_ptr<RankPracticePack> load_rank_pack(
                         "Invalid practice probability/coverage");
                 v[offset + k] = row[2][k].get<uint64_t>();
             }
+            decoded += count * sizeof(v[0]);
+            if (decoded - published >= 1024 * 1024 || decoded == total_data) {
+                report("reading_strategy", decoded, total_data);
+                published = decoded;
+            }
         }
     };
     read("policy", p->weights, 65535);
     read("coverage", p->coverage, 255);
     require(u64() == 0 && u64(false) == checksum.value, "Practice checksum failed");
     body.finish();
+    report("validating_strategy");
     for (auto &b : s.blocks) {
         check();
         size_t actions = s.node(b.context, b.node).actions.size();
@@ -748,8 +763,10 @@ inline std::unique_ptr<RankPracticePack> load_rank_pack(
             "Practice accuracy target must be at most1% of pot");
     p->title = header.at("title");
     p->range_note = header.at("range_note");
+    report("preparing_table");
     p->prepare();
     s.set_threads(6);
+    report("checking_quality");
     p->measured = s.quality();
     auto claimed = header.at("quality");
     for (auto key : {"value_seat0", "exploitability_chips"})
@@ -759,6 +776,7 @@ inline std::unique_ptr<RankPracticePack> load_rank_pack(
         require(std::abs(claimed.at("best_response_values")[q].get<double>() -
                          p->measured["best_response_values"][q].get<double>()) <= 1e-8,
                 "Practice best-response certificate mismatch");
+    report("ready", 1, 1);
     return p;
 }
 

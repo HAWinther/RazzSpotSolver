@@ -11,6 +11,7 @@ import {
 import PlayingCard from "./PlayingCard";
 import { decisionReview } from "./practiceFeedback";
 import "./Practice.css";
+import PolicyLoadProgress from "./PolicyLoadProgress";
 
 const streets: Record<number, string> = {
   5: "Fifth street",
@@ -154,6 +155,7 @@ export default function Practice({ job }: { job: Job }) {
     [hero, setHero] = useState(0),
     [hint, setHint] = useState<Advice | null>(null),
     [busy, setBusy] = useState(false),
+    [activity, setActivity] = useState("Loading saved strategy…"),
     [error, setError] = useState(""),
     [pendingWager, setPendingWager] = useState<{
       seat: number;
@@ -161,6 +163,7 @@ export default function Practice({ job }: { job: Job }) {
       pot: number;
     } | null>(null);
   async function act(action?: string) {
+    setActivity(action ? "Applying your action…" : "Preparing your hand…");
     setBusy(true);
     setError("");
     try {
@@ -204,6 +207,7 @@ export default function Practice({ job }: { job: Job }) {
   }
   async function advice() {
     if (!session) return;
+    setActivity("Calculating advice…");
     setBusy(true);
     setError("");
     try {
@@ -265,6 +269,7 @@ export default function Practice({ job }: { job: Job }) {
           </button>
         </div>
       </div>
+      {busy && <PolicyLoadProgress jobId={job.id} activity={activity} />}
       {error && (
         <p role="alert" className="error">
           {error}

@@ -203,3 +203,22 @@ The API still receives the saved spot and source checkpoint ID, keeps a new
 checkpoint, and creates a separate result. No new stopping mode or native
 arithmetic is introduced: target/time limits can stop before the selected
 maximum additional iterations, with native quality checks every 25 total sweeps.
+
+## Policy-load progress
+
+PolicyClient retains a public stage/completed/total snapshot behind a separate
+short-lived lock; GET /api/jobs/{id}/load-progress never waits for the RPC lock
+held during cold loading. File hashing reports actual checked bytes. The opt-in
+rpc-progress native protocol emits progress records before its ordinary RPC
+reply; legacy rpc and inspect output remain unchanged. The loader reports
+card-data construction, decoded strategy bytes, validation, table preparation,
+exact quality verification and ready. Decoded bytes count uint16 probability
+storage plus byte coverage storage, with updates throttled to 1 MiB. They are
+not compressed file bytes or a percentage of the entire operation.
+
+Practise polls only while an operation is pending, displays determinate progress
+only for phases with a real total, and clears timers/stale updates on completion
+or navigation. Indeterminate phases report elapsed time, with no invented ETA
+or overall percent. A cached action keeps its existing table feedback. Progress
+contains no cards/session internals, and all prior checksums, masking, revision
+checks and exact policy certificates remain in place.

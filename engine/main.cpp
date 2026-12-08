@@ -183,11 +183,23 @@ int main(int argc, char **argv) {
             std::cout << solve(request, mode == "plan").dump() << std::endl;
             return 0;
         }
-        require((mode == "rpc" || mode == "inspect") && argc == 3, "Provide a policy file");
-        auto pack = load_rank_pack(argv[2], 4096, []() {
-            if (rss_mb() > 4096)
-                throw Budget("policy_memory_budget");
-        });
+        require((mode == "rpc" || mode == "rpc-progress" || mode == "inspect") && argc == 3,
+                "Provide a policy file");
+        auto pack = load_rank_pack(
+            argv[2], 4096,
+            []() {
+                if (rss_mb() > 4096)
+                    throw Budget("policy_memory_budget");
+            },
+            [&](const std::string &stage, uint64_t done, uint64_t total) {
+                if (mode == "rpc-progress")
+                    std::cout << json({{"event", "load_progress"},
+                                       {"stage", stage},
+                                       {"completed", done},
+                                       {"total", total}})
+                                     .dump()
+                              << std::endl;
+            });
         if (mode == "inspect") {
             std::cout << pack->metadata().dump() << std::endl;
             return 0;

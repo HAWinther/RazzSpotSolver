@@ -231,6 +231,12 @@ async def import_result(request: Request):
         Path(path).unlink(missing_ok=True)
 
 
+@app.get("/api/jobs/{identifier}/load-progress")
+def load_progress(identifier: str):
+    get_job(identifier)
+    return CLIENT.loading_progress(identifier)
+
+
 @app.post("/api/jobs/{identifier}/browse")
 def browse(identifier: str, body: BrowseInput):
     return CLIENT.call(usable(identifier), {"cmd": "browse", **body.model_dump()})

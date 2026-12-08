@@ -487,3 +487,54 @@ Refresh, cancellation, unchanged original policy/checkpoint association and
 remaining in Library are checked. Form preview inspected. Native/backend code
 unchanged; the previous 77-native/14-browser pass is not claimed as a new full
 suite run. These tests use an isolated workspace, not the user's saved solves.
+
+
+## 2026-12-08 — Real loading progress in Practise
+
+The first hand now shows file checking, card/range-data construction, strategy
+decoding, validation and exact quality checking. Real checked/decoded bytes drive
+per-phase percentages; CPU phases remain indeterminate with elapsed time. The
+frontend distinguishes a fully read strategy from completed quality verification
+and does not flash the panel during ordinary cached betting actions. A separate
+status lock keeps progress polling responsive while the RPC lock is held. The
+native rpc-progress opt-in preserves legacy rpc/inspect output and all existing
+quality/integrity checks. Solver training arithmetic and file formats unchanged.
+
+Validation after the isolation fix: 12 product/loading tests and 68 remaining
+Python/native tests pass (80 total across two batches), including monotonic
+native decode counts, separate RPC replies, failed-hash reporting, nonblocking
+HTTP progress while the real loader is deliberately paused, and ordinary
+solve/practice/resume/node workflows. TypeScript and production build pass.
+All 16 browser checks pass; the six loading/practice checks pass again after
+suppressing cached-action panel flashes. The browser presentation test controls
+only progress-response/timing fixtures; its strategy/hand are native. Separate
+native/HTTP tests and the real large-policy check below validate actual progress.
+
+A read-only link of the retained 393,123,766-byte policy was loaded in an isolated
+workspace through the actual browser/API/native pipeline, without fake counters.
+Observed phases: file checking, card data, reading strategy, validation, quality
+checking; the load succeeded and the panel disappeared when the hand arrived.
+Reading advanced to 99.78% in the polled samples (native completion is 100%);
+verification followed separately. Total observed wait was 50.211 seconds under
+concurrent validation work, not a clean performance benchmark. Decoding was
+the longest observed phase. Trace: workspace/validation/2026-12-08-load-progress.
+The source policy was never written or copied into user job storage.
+
+TEST-ISOLATION INCIDENT AND CORRECTION
+The initial new test imported backend storage before test_product selected its
+temporary workspace. That first 12-test run consequently created nine Integration
+example jobs and associated sessions in the real Library. Those exact IDs were
+removed from Library into /private/tmp/razz-progress-test-cleanup for inspection;
+no user solve was deleted. Test startup also applied its ordinary stale-running
+marker to the existing K78/269 all-holdings entry. Inspection found no live
+engine, no completed policy/checkpoint and last progress at 105 sweeps; its files
+remain preserved and its status remains accurately interrupted. This inspection
+does not establish why its engine ended. The retained ready example is intact.
+
+New tests/conftest.py selects disposable storage before any test-module imports.
+An autouse session guard refuses to run against any other workspace; the old
+module-order-dependent assignment is removed. All 80 tests above were rerun with
+this guard, and the user Library afterward contains only its two original jobs.
+The normal local app is running on port 8787 with the updated backend. No new
+research or user solve was started. Next useful performance work is profiling
+and reducing large-policy decode time, now visible in the loading stages.

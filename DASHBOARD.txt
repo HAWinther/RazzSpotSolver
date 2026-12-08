@@ -72,3 +72,11 @@ Library continuation now exposes maximum additional iterations, accuracy target
 and time budget inline. Completed spots suggest a tighter target; already-met
 targets warn about early stopping. Type-check/build and 2 real browser tests pass,
 including an actual 50-extra-sweep continuation. No solver/backend changes.
+
+Practise loading now shows live byte percentages, stage names and elapsed time;
+quality verification is separate from reading. Real retained large policy loaded
+successfully with genuine progress. 80 Python/native + 16 browser tests pass;
+6 loading/practice checks re-pass after final display polish. Local app: 8787.
+A test-isolation error added nine test jobs; those entries were removed and a
+pre-import disposable-workspace guard now protects the user Library. User saves
+preserved; the 105-sweep all-holdings entry has no live engine/completed policy.

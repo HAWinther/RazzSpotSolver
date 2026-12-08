@@ -12,9 +12,18 @@ from .store import ROOT, job_dir
 ENGINE = Path(os.environ.get("RAZZ_ENGINE", ROOT / "build/razz-engine"))
 
 
-def digest(path: Path) -> str:
+def digest(path: Path, progress=None) -> str:
     with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+        if progress is None:
+            return hashlib.file_digest(stream, "sha256").hexdigest()
+        value = hashlib.sha256()
+        total, done = path.stat().st_size, 0
+        progress(done, total)
+        while chunk := stream.read(4 * 1024 * 1024):
+            value.update(chunk)
+            done += len(chunk)
+            progress(done, total)
+        return value.hexdigest()
 
 
 def run_native(mode: str, path: Path, timeout=600) -> dict:
@@ -31,6 +40,22 @@ class PolicyClient:
         self.lock = threading.RLock()
         self.process = None
         self.key = None
+        self.progress_lock = threading.Lock()
+        self.load_job = None
+        self.load_state = dict(stage="idle", completed=0, total=0)
+
+    def _progress(self, identifier, stage, completed=0, total=0):
+        with self.progress_lock:
+            self.load_job = identifier
+            self.load_state = dict(stage=stage, completed=completed, total=total)
+
+    def loading_progress(self, identifier):
+        # Never take the RPC lock: the loader holds it throughout a cold load.
+        with self.progress_lock:
+            if identifier == self.load_job:
+                return dict(self.load_state)
+            stage = "waiting" if self.load_state["stage"] not in {"idle", "ready", "failed"} else "idle"
+            return dict(stage=stage, completed=0, total=0)
 
     def close(self):
         with self.lock:
@@ -55,6 +80,7 @@ class PolicyClient:
                     stream.close()
             self.process = None
             self.key = None
+            self._progress(None, "idle")
 
     def call(self, job: dict, message: dict):
         with self.lock:
@@ -68,30 +94,38 @@ class PolicyClient:
                 or self.process.poll() is not None
             ):
                 self.close()
-                if digest(path) != job["sha256"]:
-                    raise ValueError(
-                        "Saved policy changed; checksum verification failed"
+                self._progress(job["id"], "checking_file")
+                try:
+                    checksum = digest(path, lambda done, total: self._progress(
+                        job["id"], "checking_file", done, total))
+                    if checksum != job["sha256"]:
+                        raise ValueError("Saved policy changed; checksum verification failed")
+                    self.process = subprocess.Popen(
+                        [str(ENGINE), "rpc-progress", str(path)],
+                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                        text=True, bufsize=1,
                     )
-                self.process = subprocess.Popen(
-                    [str(ENGINE), "rpc", str(path)],
-                    stdin=subprocess.PIPE,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    text=True,
-                    bufsize=1,
-                )
+                except Exception:
+                    self._progress(job["id"], "failed")
+                    raise
                 self.key = key
             self.process.stdin.write(json.dumps(message, allow_nan=False) + "\n")
             self.process.stdin.flush()
-            line = self.process.stdout.readline()
-            if not line:
-                error = self.process.stderr.read(4000)
-                self.close()
-                raise ValueError(error or "Native policy process stopped")
-            reply = json.loads(line)
-            if not reply["ok"]:
-                raise ValueError(reply["error"])
-            return reply["result"]
+            while True:
+                line = self.process.stdout.readline()
+                if not line:
+                    error = self.process.stderr.read(4000)
+                    self.close()
+                    self._progress(job["id"], "failed")
+                    raise ValueError(error or "Native policy process stopped")
+                reply = json.loads(line)
+                if reply.get("event") == "load_progress":
+                    self._progress(job["id"], reply["stage"], reply["completed"], reply["total"])
+                    continue
+                if not reply["ok"]:
+                    raise ValueError(reply["error"])
+                return reply["result"]
+
 
 
 CLIENT = PolicyClient()

@@ -3,17 +3,14 @@
 import copy
 import hashlib
 import json
-import os
 from pathlib import Path
 import subprocess
 import tarfile
-import tempfile
 import time
 
 import pytest
 from fastapi.testclient import TestClient
 
-os.environ["RAZZ_WORKSPACE"] = tempfile.mkdtemp(prefix="razz-pytest-")
 from backend.app import app
 from backend import jobs
 from backend.models import normalize_spot
