@@ -1,6 +1,7 @@
 #include "rank_pack.h"
 #include <csignal>
 #include <sys/resource.h>
+#include <unistd.h>
 
 using namespace razz;
 namespace {
@@ -162,7 +163,24 @@ int main(int argc, char **argv) {
         std::string mode = argv[1];
         if (mode == "plan" || mode == "solve") {
             require(argc == 3, "Provide a request JSON file");
-            std::cout << solve(read_json_file(argv[2]), mode == "plan").dump() << std::endl;
+            auto request = read_json_file(argv[2]);
+#ifdef RAZZ_RANK_FLOAT32
+            // Preserve old float64 training state; never silently narrow a checkpoint.
+            if (mode == "solve" && !request.value("resume_from", std::string()).empty()) {
+                auto header = read_stream_checkpoint_header(request.at("resume_from"));
+                if (header.value("precision", std::string("float64")) == "float64") {
+                    auto companion =
+                        std::filesystem::absolute(argv[0]).parent_path() / "razz-engine-float64";
+                    require(std::filesystem::is_regular_file(companion),
+                            "Float64 checkpoint needs the companion razz-engine-float64; rebuild "
+                            "both CMake targets");
+                    ::execl(companion.c_str(), companion.c_str(), "solve", argv[2],
+                            static_cast<char *>(nullptr));
+                    throw std::runtime_error("Cannot launch float64 checkpoint companion");
+                }
+            }
+#endif
+            std::cout << solve(request, mode == "plan").dump() << std::endl;
             return 0;
         }
         require((mode == "rpc" || mode == "inspect") && argc == 3, "Provide a policy file");

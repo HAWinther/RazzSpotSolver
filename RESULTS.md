@@ -388,3 +388,79 @@ under workspace/benchmarks/2026-12-08-traversal-buffers (excluded from Git).
 Source baseline and comparison binaries remain in /private/tmp/razz-buffer-benchmark.
 Next worthwhile performance investigation: profile terminal payoff arithmetic;
 this buffer-only change does not establish a large algorithmic speedup.
+
+
+## 2026-12-08 — Float32 comparison and default switch
+
+Compared the same buffer-optimised native code at float64 and float32 training
+precision. Float32 changes regret, average and staged tables; policy caches,
+reach/value/chance calculations and exact BR remain float64. Exported policies
+retain the same uint16 representation. All comparisons below use full physical-
+combination ranges, pot 18, bet 8 and eight threads on this Mac. The weighted
+fifth case uses all 91 holdings with nonuniform weights, not a uniform fallback.
+
+Each case ran float64/float32/float32/float64, sequentially, fresh from zero,
+with target 1% of pot and checks every 25 sweeps. Times include construction,
+training, exact quality measurement and policy export, but not the additional
+readback. Every one of the 16 exported policies was subsequently loaded by the
+float64 engine, which re-evaluated its exact BR and matched the export's gap
+and profile value to absolute 1e-10. All runs reached their target. Policies
+need not be byte-identical across training precisions.
+
+| Game | f64 seconds | f32 seconds | f64 peak MiB | f32 peak MiB | RAM reduction |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| fifth-cap1 | 11.664 | 11.469 | 404.72 | 275.49 | 31.93% |
+| sixth-cap4 | 1.507 | 1.495 | 14.61 | 10.68 | 26.92% |
+| seventh-cap4 | 0.273 | 0.288 | 4.77 | 4.40 | 7.62% |
+| weighted-fifth-cap2 | 99.688 | 102.068 | 1586.27 | 986.17 | 37.83% |
+
+Values are medians of two runs, not confidence intervals. Small timing changes
+are noisy. There is no consistent speedup: the weighted fifth case used 37.83%
+less RAM but took 2.39% more time. This is a memory improvement, not a claimed
+solver speed breakthrough.
+
+| Game | Sweeps, both | f64 exact played gap (% pot) | f32 exact played gap (% pot) |
+| --- | ---: | ---: | ---: |
+| fifth-cap1 | 50 | 0.851790882398 | 0.851790934646 |
+| sixth-cap4 | 100 | 0.848851806966 | 0.848852248849 |
+| seventh-cap4 | 100 | 0.728731070461 | 0.728730929069 |
+| weighted-fifth-cap2 | 100 | 0.781785551134 | 0.781975108698 |
+
+The largest gap increase here is 0.0000341204 chips in the weighted cap-two
+case, comfortably inside its 0.18-chip target. This is an empirical comparison
+of four conditional games, not a general float32 rounding-error bound.
+
+Full cap-four fifth-street PLANNING (not a completed solve/RSS measurement)
+reports 8.06357 GiB of numeric arrays/cache at float64 versus 4.64668 GiB at
+float32. No fresh full-range cap-four fifth runtime/quality comparison is
+claimed. Earlier full-range sixth/seventh solves here do have cap four.
+
+The user explicitly chose float32 as the default after these results. CMake
+now defaults RAZZ_FLOAT32=ON, setup explicitly selects that default even when
+upgrading an old cached build, and this computer's engine has been rebuilt.
+The app's resource estimate now reflects float32. RAZZ_FLOAT32=OFF remains an
+explicit opt-out. Both the Mac and fresh node bundles use the new default.
+
+Existing user solves are preserved. The default build also produces a small
+float64 companion. On a float64 checkpoint, the default executable replaces
+itself with that companion, preserving its process ID, output paths and original
+training precision. There is no silent checkpoint narrowing. Float32 checkpoints
+continue at float32, and the float64 executable rejects float32 training state.
+Played policies from either precision remain interchangeable. Keep both engine
+binaries together. No backend service or checkpoint-format migration is needed.
+
+Validation: 17 float32 independent physical-reference checks passed. The default
+Release builds, type check, frontend build and all 14 browser tests pass. The
+full native/product suite now has 77 passing tests, including a fresh default
+CMake build, cross-precision policy readback, float32 resume, legacy float64
+resume through the Library API, original-checkpoint immutability and ordinary
+node bundle execution/import. The old frozen float64 profile reference permits
+2e-6 chips of profile shift for float32 training (rel=0); independent physical
+value/BR tolerances remain unchanged. Default engine plan confirms float32.
+
+Raw requests, results, float64 readbacks, analysis, benchmark scripts and policy
+hashes are saved under workspace/benchmarks/2026-12-08-precision, outside Git.
+Disposable benchmark policies are deleted after recording hashes/readbacks;
+existing user solves are untouched. No new full-hand research was run.
+Next: if further performance work is wanted, test the full cap-four fifth
+case on the node; the Mac measurements justify RAM savings, not a speed claim.

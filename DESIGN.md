@@ -6,7 +6,7 @@ Package the proven rank-native heads-up fifth-to-seventh solver. Fifth/sixth roo
 
 ## Native core
 
-`game.h` supplies cards, low-hand evaluation, betting and masked views. `rank_kernel.h` supplies rank multiplicities and card-removal-aware values. `rank_fifth.h` builds the public tree and updates private range vectors with DCFR (alpha 1.5, beta 0, gamma 2). Sixth-rank branches use native threads and cached transactional updates. Numeric training tables remain float64; policies use uint16 probabilities with coverage bits. No joint physical worlds are materialized.
+`game.h` supplies cards, low-hand evaluation, betting and masked views. `rank_kernel.h` supplies rank multiplicities and card-removal-aware values. `rank_fifth.h` builds the public tree and updates private range vectors with DCFR (alpha 1.5, beta 0, gamma 2). Sixth-rank branches use native threads and cached transactional updates. New solves use float32 numeric training tables; value, chance and exact best-response calculations remain float64. Policies use uint16 probabilities with coverage bits. No joint physical worlds are materialized.
 
 `checkpoint_io.h` and `rank_checkpoint.h` handle optional resumable training files. `rank_pack.h` exports compact practice policies, remeasures them with exact best responses, and provides strategy browsing and practice RPC. Default export consumes the completed training tables, avoiding an unnecessary multi-gigabyte intermediate checkpoint. `session.h` contains history/state serialization helpers. `main.cpp` exposes only plan, solve, inspect and RPC.
 
@@ -179,4 +179,16 @@ Chance workers keep independent scratch and preserve the original reduction
 order. Terminal workspaces also belong to the current thread, reset their
 contents for every call and do not escape the callback-free contraction.
 Retained capacity may slightly increase peak memory; it does not change the
-float64 tables, DCFR rules, exact chance, card removal or checkpoint formats.
+training precision, DCFR rules, exact chance, card removal or checkpoint formats.
+
+## Default precision and checkpoint continuation
+
+The default CMake build uses float32 training tables and builds both
+razz-engine and a float64 checkpoint companion. Value/chance calculations and
+exact played-policy BR evaluation use double precision in either executable.
+New local/node jobs use the default float32 executable. A float64 resume header
+dispatches the same request/PID to the sibling float64 executable before any
+training allocation; full validation remains in the original checkpoint loader.
+Float32 resumes stay in the primary executable. No precision conversion occurs.
+RAZZ_FLOAT32=OFF builds a float64-only primary executable. Policy format and
+policy interchange remain independent of training-table precision.

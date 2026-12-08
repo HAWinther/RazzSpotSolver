@@ -18,7 +18,7 @@ Open http://127.0.0.1:8787. Start with **Quick full-deck example · narrow range
 - Select the review street. Fifth street needs three exposed ranks per seat (e.g. `K78` / `269`); sixth and seventh need four. Use `T` for ten. Optional known dead ranks remove cards from the deck.
 - Select all holdings, a range preset, grid weights, or the weighted text editor (`A2: 1`, `A3: 0.5`). Weights apply to each available physical combination; card removal is exact.
 - Set each seat's total committed chips, big bet, and bet cap. A cap of four allows one bet and three raises. To start facing a bet/raise, enter street-start contributions and use the **Root: check/bet/raise** buttons. These add chips automatically. Reset removes those round contributions. The stored committed amounts always include the root prefix; they are not charged twice.
-- Estimate resources before a large solve. The default saves only the played policy; enable a resumable checkpoint only when needed. Full-range fifth-street four-bet games can need roughly 7–10 GiB RAM.
+- Estimate resources before a large solve. The default saves only the played policy; enable a resumable checkpoint only when needed. Full-range fifth-street four-bet games still need several GiB RAM; use the resource estimate for your spot and precision.
 - A stopped/time-limited solve saves the last completed iteration where possible. Final measurement and policy writing can take extra time. Partial policies are labelled and do not receive trainer grades.
 
 ## Enter a hand from third street
@@ -137,3 +137,24 @@ resumes a saved checkpoint directly in Library, using the same boards, ranges,
 iteration/time limits and accuracy target. Iterations are additional to those
 already saved. The continued run keeps a new checkpoint and result; the original
 strategy remains available. Continuation requires a saved resumable checkpoint.
+
+## Numerical precision
+
+New solves use float32 training tables, with float64 value, chance and exact
+best-response calculations. This reduces training RAM; the current benchmarks
+do not establish a speedup. Exported policies keep the same uint16 format.
+
+The default build also supplies `razz-engine-float64`. Continuing an existing
+float64 checkpoint selects that companion automatically, preserving its original
+precision. Float32 checkpoints continue in float32. Existing checkpoints are
+never silently converted, and saved strategies remain available in the app.
+
+For an explicit float64-only build:
+
+```bash
+cmake -S . -B build-float64 -DCMAKE_BUILD_TYPE=Release -DRAZZ_FLOAT32=OFF
+cmake --build build-float64 -j 2
+```
+
+`RAZZ_FLOAT32=OFF ./setup.sh` opts out when using setup. See RESULTS.md for the
+measured precision trade-off. Both default binaries should be kept together.

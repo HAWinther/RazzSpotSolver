@@ -11,7 +11,7 @@ done
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.lock.txt
 if [ "$(uname -s)" = Darwin ] && [ -z "${CXX:-}" ]; then export CXX=/usr/bin/clang++; fi
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DRAZZ_FLOAT32="${RAZZ_FLOAT32:-ON}"
 cmake --build build -j2
 (cd frontend && npm ci --no-audit --no-fund && npm run build)
 .venv/bin/python -m pytest tests -q

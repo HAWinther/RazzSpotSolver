@@ -60,3 +60,10 @@ Build/type check and 3 targeted browser checks pass, including real 3->6 resume.
 Same 50 sweeps, 0.8517908824% pot gap and byte-identical policies. Slightly more
 scratch RAM (~3 MiB). Not a cap-four timing claim. 74 existing + 1 new native
 regression pass; cancellation harness also passes address/UB sanitizers.
+
+2026-12-08 float32 is now the default for new Mac/node solves (user decision).
+Exact values/chance/BR remain float64. Larger weighted 91x91 cap-two fifth:
+1586 -> 986 MiB peak RAM (-37.8%), 99.69 -> 102.07 seconds, both 100 sweeps
+and <1% pot. No consistent speedup claimed. Old float64 checkpoints continue
+via the built companion; user saves preserved. 77 native/product tests and
+14 browser tests pass, plus 17 float32 physical-reference checks.

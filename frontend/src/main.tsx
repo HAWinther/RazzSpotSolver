@@ -436,10 +436,11 @@ function App() {
                 Keep a resumable checkpoint (can use several GB)
               </label>
               <p className="subtle">
-                Policy-only storage is the default. Full fifth-street ranges
-                with a four-bet cap need about 7–10 GiB RAM. A stopped solve
-                saves its last completed iteration; incomplete strategies remain
-                ungraded.
+                Policy-only storage and float32 training are the defaults.
+                Value and exact quality calculations stay float64. Full-range
+                fifth-street solves still need several GiB RAM; use Estimate
+                resources for your spot. A stopped solve saves its last completed
+                iteration; incomplete strategies remain ungraded.
               </p>
               <div className="row wrap">
                 <button disabled={busy} onClick={() => work("plan")}>

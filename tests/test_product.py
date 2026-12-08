@@ -75,9 +75,11 @@ def test_input_and_plan(client):
 def test_quality_and_browser(client, solved):
     q = solved["result"]["quality"]
     assert solved["status"] == "ready"
-    # Frozen numerical result from the pre-cleanup engine, 50 DCFR iterations.
+    # Float32 training can shift the profile slightly; independent BR/physical
+    # guards retain their strict double-value tolerances.
+    tolerance = 2e-6 if solved["result"]["precision"] == "float32" else 1e-10
     assert solved["result"]["source_quality"]["value_seat0"] == pytest.approx(
-        -9.009326984264206, abs=1e-10
+        -9.009326984264206, rel=0, abs=tolerance
     )
     assert q["exploitability_percent_starting_pot"] < 1
     assert solved["can_resume"]
@@ -263,3 +265,31 @@ def test_idle_policy_process_closes_cleanly_and_reopens(solved):
         assert policy.process is not process
     finally:
         policy.close()
+
+
+def test_legacy_float64_checkpoint_continues_in_library(client):
+    from backend.models import SolveInput
+    compatibility = ROOT / "build/razz-engine-float64"
+    if not compatibility.exists():
+        pytest.skip("Float64-only build already uses float64 for legacy checkpoints")
+    request = body(keep_checkpoint=True)
+    legacy = jobs.new_job(SolveInput(**request), "mac")
+    directory = job_dir(legacy["id"])
+    native = jobs.native_request(legacy)
+    path = directory / "request.json"
+    path.write_text(json.dumps(native))
+    subprocess.run([str(compatibility), "solve", str(path)], check=True,
+                   capture_output=True, timeout=90)
+    result = json.loads((directory / "result.json").read_text())
+    assert result["precision"] == "float64"
+    jobs.finish_job(legacy["id"], result)
+    before = hashlib.sha256((directory / "resume.razz").read_bytes()).hexdigest()
+    request.update(resume_job=legacy["id"])
+    request["options"]["iterations"] = 1
+    response = client.post("/api/jobs", json=request)
+    assert response.status_code == 200, response.text
+    continued = wait_job(client, response.json()["id"])
+    assert continued["result"]["precision"] == "float64"
+    assert continued["result"]["starting_iterations"] == result["iterations"]
+    assert continued["result"]["iterations"] == result["iterations"] + 1
+    assert hashlib.sha256((directory / "resume.razz").read_bytes()).hexdigest() == before
