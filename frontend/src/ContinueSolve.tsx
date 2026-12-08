@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Job, Options } from "./types";
+import { useEffect, useState } from "react";
+import { api, Job, Options } from "./types";
 
 export default function ContinueSolve({
   job,
@@ -21,6 +21,37 @@ export default function ContinueSolve({
   const [target, setTarget] = useState(String(suggestedTarget));
   const [seconds, setSeconds] = useState(String(job.options.seconds));
   const [error, setError] = useState("");
+  const [grading, setGrading] = useState(
+    String(
+      (job.options.grading_pot_fraction ?? job.options.target_pot_fraction) *
+        100,
+    ),
+  );
+  const [localTarget, setLocalTarget] = useState(
+    String(
+      (job.options.local_target_pot_fraction ??
+        job.options.grading_pot_fraction ??
+        job.options.target_pot_fraction) * 100,
+    ),
+  );
+  const [stopWhen, setStopWhen] = useState<"global" | "local" | "both">(
+    "global",
+  );
+  const [cases, setCases] = useState<number | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let current = true;
+    api<{ selected: number }>(`/jobs/${job.id}/training-cases`)
+      .then((value) => {
+        if (current) setCases(value.selected);
+      })
+      .catch(() => {
+        if (current) setCases(0);
+      });
+    return () => {
+      current = false;
+    };
+  }, [open, job.id]);
   const alreadyMet = gap !== undefined && Number(target) >= gap;
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -42,11 +73,26 @@ export default function ContinueSolve({
       setError("Enter a time budget of 1–28,800 seconds.");
       return;
     }
+    const grade = Number(grading),
+      local = Number(localTarget);
+    if (![grade, local].every((x) => Number.isFinite(x) && x > 0 && x <= 1)) {
+      setError(
+        "Grading and local targets must be greater than 0 and at most 1% of pot.",
+      );
+      return;
+    }
+    if (stopWhen !== "global" && !cases) {
+      setError("Practise this spot first to record local training decisions.");
+      return;
+    }
     const accepted = await onContinue({
       ...job.options,
       iterations: n,
       target_pot_fraction: percent / 100,
       seconds: time,
+      grading_pot_fraction: grade / 100,
+      local_target_pot_fraction: local / 100,
+      stop_when: stopWhen,
       keep_checkpoint: true,
     });
     if (accepted) setOpen(false);
@@ -59,7 +105,7 @@ export default function ContinueSolve({
         aria-controls={`continue-${job.id}`}
         onClick={() => setOpen(!open)}
       >
-        Continue iterations
+        {job.can_resume ? "Continue iterations" : "Train this spot"}
       </button>
       {open && (
         <form
@@ -69,15 +115,36 @@ export default function ContinueSolve({
           onSubmit={submit}
           noValidate
         >
-          <h4>Continue this solve</h4>
+          <h4>
+            {job.can_resume ? "Continue this solve" : "Train this saved spot"}
+          </h4>
           <p>
-            Resume from{" "}
-            {job.result?.iterations ?? job.progress?.iterations ?? 0} saved
-            iterations. Boards and ranges stay unchanged.
+            {job.can_resume
+              ? `Resume from ${job.result?.iterations ?? job.progress?.iterations ?? 0} saved iterations.`
+              : "No checkpoint was kept: start a fresh solve of the same spot."}{" "}
+            Boards and ranges stay unchanged.
           </p>
           <fieldset disabled={disabled} className="row wrap">
             <label>
-              Maximum additional iterations
+              Train until
+              <select
+                aria-label="Train until"
+                value={stopWhen}
+                onChange={(e) => setStopWhen(e.target.value as typeof stopWhen)}
+              >
+                <option value="global">Overall accuracy target</option>
+                <option value="local" disabled={!cases}>
+                  Saved-decision local target
+                </option>
+                <option value="both" disabled={!cases}>
+                  Both targets
+                </option>
+              </select>
+            </label>
+            <label>
+              {job.can_resume
+                ? "Maximum additional iterations"
+                : "Maximum iterations"}
               <input
                 type="number"
                 min="1"
@@ -121,13 +188,53 @@ export default function ContinueSolve({
                 }}
               />
             </label>
+            <label>
+              Decision grading tolerance (% of pot)
+              <input
+                type="number"
+                min="0"
+                max="1"
+                step="any"
+                value={grading}
+                onChange={(e) => {
+                  setGrading(e.target.value);
+                  setError("");
+                }}
+              />
+            </label>
+            {stopWhen !== "global" && (
+              <label>
+                Saved-decision local target (% of pot)
+                <input
+                  type="number"
+                  min="0"
+                  max="1"
+                  step="any"
+                  value={localTarget}
+                  onChange={(e) => {
+                    setLocalTarget(e.target.value);
+                    setError("");
+                  }}
+                />
+              </label>
+            )}
           </fieldset>
           <p className="subtle">
-            Smaller target percentages mean higher accuracy. Stops when the
-            target, iteration limit or time limit is reached. Accuracy is
-            checked at 25-iteration checkpoints.
+            {cases === null
+              ? "Counting saved decisions…"
+              : cases
+                ? `${cases} saved decisions available for exact local checks.`
+                : "Play a hand to record decisions for local training."}{" "}
+            Local checks cover at most eight saved decisions, not every possible
+            decision. Each check can take additional time. The grading tolerance
+            is independent of both training targets.
           </p>
-          {alreadyMet && (
+          <p className="subtle">
+            Smaller target percentages mean higher accuracy. Stops when the
+            selected target(s), iteration limit or time limit is reached.
+            Accuracy is checked at 25-iteration checkpoints.
+          </p>
+          {stopWhen !== "local" && alreadyMet && (
             <p className="callout" role="note">
               This accuracy target is already met. The solve can stop at the
               next accuracy check. Choose a smaller percentage to improve
@@ -141,7 +248,7 @@ export default function ContinueSolve({
           )}
           <div className="row wrap">
             <button className="primary" type="submit" disabled={disabled}>
-              Continue solve
+              {job.can_resume ? "Continue solve" : "Start training"}
             </button>
             <button
               type="button"

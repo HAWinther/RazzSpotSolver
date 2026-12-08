@@ -12,7 +12,8 @@ import threading
 import time
 import uuid
 
-from .engine import CLIENT, ENGINE, digest, run_native
+from .engine import CLIENT, ENGINE, PolicyClient, digest, run_native
+from .training import saved_decisions
 from .models import SolveInput, normalize_spot
 from .store import (
     ROOT,
@@ -54,6 +55,11 @@ def native_request(job: dict) -> dict:
             )
         }
     )
+    request.update({k: options.get(k, default) for k, default in {
+        "grading_pot_fraction": options.get("target_pot_fraction",.01),
+        "local_target_pot_fraction": .01, "stop_when": "global"}.items()})
+    if job.get("local_cases"):
+        request["local_cases"] = job["local_cases"]
     if options["keep_checkpoint"]:
         request["checkpoint"] = str(directory / "resume.razz")
     if job.get("resume_job"):
@@ -89,6 +95,16 @@ def plan(body: SolveInput) -> dict:
 
 
 def new_job(body: SolveInput, where: str) -> dict:
+    cases = []
+    source = body.training_source_job or body.resume_job
+    if source and normalize_spot(get_job(source)["spot"]) != normalize_spot(body.spot):
+        raise ValueError("Training source must have the same boards, ranges and rules")
+    if body.options.stop_when != "global":
+        if not source:
+            raise ValueError("Local training needs a saved spot with recorded practice decisions")
+        cases, _ = saved_decisions(source)
+        if not cases:
+            raise ValueError("Practise this spot first to record decisions for local training")
     job = dict(
         id=str(uuid.uuid4()),
         title=body.title,
@@ -96,6 +112,8 @@ def new_job(body: SolveInput, where: str) -> dict:
         spot=normalize_spot(body.spot),
         options=body.options.model_dump(),
         resume_job=body.resume_job,
+        training_source_job=source,
+        local_cases=cases,
         status="awaiting_node" if where == "node" else "running",
         created=time.time(),
         location=where,
@@ -233,7 +251,45 @@ def import_bundle(path: Path) -> dict:
                 shutil.copyfileobj(source, target, 1024 * 1024)
         if digest(directory / "policy.razz") != manifest["sha256"]:
             raise ValueError("Result bundle policy checksum failed")
-        metadata = run_native("inspect", directory / "policy.razz", timeout=600)
+        local = None
+        mode = request.get("stop_when", "global")
+        if mode == "global":
+            metadata = run_native("inspect", directory / "policy.razz", timeout=600)
+        else:
+            probes = request.get("local_cases", [])
+            if not 1 <= len(probes) <= 8:
+                raise ValueError("Local node result needs 1–8 frozen practice decisions")
+            inspector = PolicyClient()
+            try:
+                temporary_job = dict(id=directory.name, sha256=manifest["sha256"])
+                metadata = inspector.call(temporary_job, {"cmd": "metadata"})
+                rows, values = [], []
+                for probe in probes:
+                    try:
+                        feedback = inspector.call(temporary_job, {"cmd": "probe-advice", "probe": probe})
+                        covered = feedback["policy"]["covered"]
+                        value = feedback["local_regret"]
+                        if covered:
+                            values.append(value)
+                        rows.append(dict(id=probe["id"], covered=covered, local_regret=value))
+                    except ValueError as error:
+                        rows.append(dict(id=probe.get("id"), covered=False, error=str(error)))
+                tolerance = request.get("local_target_pot_fraction", .01) * sum(spot["paid"])
+                local = dict(scope="Frozen saved practice decisions only; not all information sets",
+                             cases=rows, assessed=len(values), total=len(probes),
+                             maximum_regret_chips=max(values) if values else None,
+                             tolerance_chips=tolerance,
+                             target_met=len(values)==len(probes) and max(values)<=tolerance)
+            finally:
+                inspector.close()
+        global_met = metadata["quality"]["meets_tolerance"]
+        result["global_target_met"] = global_met
+        if mode == "global":
+            result["target_met"] = global_met
+        if mode != "global":
+            result["local_quality"] = local
+            result["target_met"] = local["target_met"] and (global_met if mode == "both" else True)
+
         if normalize_spot(metadata["spot"]) != spot:
             raise ValueError("Policy boards/ranges differ from the submitted spot")
         for p in range(2):
@@ -251,7 +307,8 @@ def import_bundle(path: Path) -> dict:
             range_note=metadata["range_note"],
             spot=spot,
             options=options_from_request(request),
-            status="ready" if metadata["quality"]["meets_tolerance"] else "partial",
+            status="ready" if result.get("target_met", metadata["quality"]["meets_tolerance"]) else "partial",
+            local_cases=request.get("local_cases", []),
             result=result,
             sha256=manifest["sha256"],
             created=time.time(),

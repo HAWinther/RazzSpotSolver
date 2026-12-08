@@ -8,11 +8,13 @@ namespace razz {
 // actual played profile is re-evaluated, rather than inheriting a source gap.
 struct RankPracticePack {
     static constexpr uint32_t denominator = 65535;
-    std::unique_ptr<RankFifthSolver> solver;
+    std::unique_ptr<RankFifthSolver> owned_solver;
+    RankFifthSolver *solver;
+    const std::vector<uint8_t> *external_coverage = nullptr;
     std::vector<uint16_t> weights;
     std::vector<uint8_t> coverage;
     json measured, source_quality;
-    double target = .01, max_probability_error = 0;
+    double target = .01, grading_target = .01, max_probability_error = 0;
     std::string title, range_note;
     std::array<std::vector<int>, 2> boards;
     std::vector<int> dead;
@@ -25,19 +27,29 @@ struct RankPracticePack {
 
     RankPracticePack(const json &spot, const std::string &method, bool share, size_t memory,
                      std::function<void()> check)
-        : solver(std::make_unique<RankFifthSolver>(spot, method, memory, 200000000, check, true,
-                                                   share)) {
+        : owned_solver(std::make_unique<RankFifthSolver>(spot, method, memory, 200000000, check,
+                                                         true, share)),
+          solver(owned_solver.get()) {
         require(solver->information_sets <= 200000000, "Practice pack information budget exceeded");
         require((solver->cells - solver->information_sets) * 2 +
                         (solver->information_sets + 7) / 8 <=
                     memory * 1024ULL * 1024,
                 "Practice policy exceeds memory budget");
     }
+    explicit RankPracticePack(RankFifthSolver &existing) : solver(&existing) {}
     RankPracticePack(const RankPracticePack &) = delete;
     RankPracticePack &operator=(const RankPracticePack &) = delete;
     bool covered(const RankFifthSolver::Block &b, size_t h) const {
+        if (!owned_solver && !solver->average.empty()) {
+            size_t actions = solver->node(b.context, b.node).actions.size();
+            double mass = 0;
+            for (size_t a = 0; a < actions; ++a)
+                mass += solver->average[b.offset + h * actions + a];
+            return mass > 0;
+        }
+        const auto &bits = external_coverage ? *external_coverage : coverage;
         size_t bit = b.weight_offset + h;
-        return coverage[bit / 8] & (1u << (bit % 8));
+        return bits[bit / 8] & (1u << (bit % 8));
     }
     static std::vector<double> decode(const RankFifthSolver &s, const RankFifthSolver::Block &b,
                                       const std::vector<uint16_t> &w) {
@@ -57,10 +69,11 @@ struct RankPracticePack {
         return v;
     }
     std::vector<double> mean(const RankFifthSolver::Block &b) const {
-        return decode(*solver, b, weights);
+        return owned_solver ? decode(*solver, b, weights) : solver->policy(b, true);
     }
     void prepare() {
-        solver->played_policy = [this](const auto &b) { return mean(b); };
+        if (owned_solver)
+            solver->played_policy = [this](const auto &b) { return mean(b); };
         for (int p = 0; p < 2; ++p) {
             boards[p].push_back(solver->rules.doors[p]);
             known.insert(boards[p][0]);
@@ -208,15 +221,13 @@ struct RankPracticePack {
         location(st);
         return st;
     }
-    json policy(const State &st) const {
-        if (st.terminal)
-            return nullptr;
-        auto [ctx, id] = location(st);
+    json row_policy(int ctx, size_t id, size_t h) const {
         auto &b = solver->block(ctx, id);
-        size_t h = row(st, st.actor, ctx), a = solver->node(ctx, id).actions.size();
+        auto &t = solver->node(ctx, id);
+        size_t a = t.actions.size();
         auto all = mean(b);
         std::vector<double> pi(all.begin() + h * a, all.begin() + (h + 1) * a);
-        return {{"actions", st.legal(solver->rules)},
+        return {{"actions", t.actions},
                 {"probabilities", pi},
                 {"covered", covered(b, h)},
                 {"graded", false},
@@ -224,6 +235,12 @@ struct RankPracticePack {
                 {"average_samples", solver->iterations},
                 {"average_effective_samples", nullptr},
                 {"source", "native-pack-average"}};
+    }
+    json policy(const State &st) const {
+        if (st.terminal)
+            return nullptr;
+        auto [ctx, id] = location(st);
+        return row_policy(ctx, id, row(st, st.actor, ctx));
     }
     std::string act(const State &st, RNG &random) const {
         auto p = policy(st);
@@ -236,6 +253,9 @@ struct RankPracticePack {
         q["exploitability"] = q["exploitability_chips"];
         q["tolerance"] = tolerance;
         q["meets_tolerance"] = q["exploitability_chips"].get<double>() <= tolerance;
+        q["grading_tolerance"] = grading_target * (solver->spec.paid[0] + solver->spec.paid[1]);
+        q["meets_grading_tolerance"] =
+            q["exploitability_chips"].get<double>() <= q["grading_tolerance"].get<double>();
         q["label"] = "Conditional strategy: exact played-policy gap " +
                      std::to_string(q["exploitability_percent_starting_pot"].get<double>()) +
                      "% of starting pot. Local advice guards apply.";
@@ -280,11 +300,15 @@ struct RankPracticePack {
         auto where = location(st);
         int ctx = where.first;
         size_t id = where.second;
-        auto replay = root(st.hands);
+        return advice_at(hero, ctx, id, row(st, hero, ctx));
+    }
+    json advice_at(int hero, int ctx, size_t id, size_t observed_row) {
+        int replay_ctx = solver->root_context();
+        size_t replay_id = solver->root_node;
+        const int street = solver->node(ctx, id).street;
         auto opp = solver->spec.prior[1 - hero];
         bool expanded = solver->spec.street == 7;
-        size_t observed_row = row(st, hero, ctx);
-        auto &current = solver->kernel(ctx, st.street);
+        auto &current = solver->kernel(ctx, street);
         auto &own_type = current.types[hero][observed_row];
         auto &other_holes = ctx < 0 ? solver->root_kernel->types[1 - hero]
                                     : solver->contexts[ctx].holes->types[1 - hero];
@@ -308,11 +332,12 @@ struct RankPracticePack {
             normalize();
         };
         normalize();
-        for (auto [p, a] : events(st.history)) {
-            if (replay.street == 7 && !expanded) {
+        for (auto [p, a] : events(solver->node(ctx, id).history)) {
+            if (solver->node(replay_ctx, replay_id).street == 7 && !expanded) {
                 expand();
             }
-            auto [c, n] = location(replay);
+            int c = replay_ctx;
+            size_t n = replay_id;
             auto &t = solver->node(c, n);
             size_t action =
                 size_t(std::find(t.actions.begin(), t.actions.end(), a) - t.actions.begin());
@@ -323,16 +348,20 @@ struct RankPracticePack {
                     opp[h] *= pi[h * t.actions.size() + action];
                 normalize();
             }
-            replay.apply(solver->rules, a);
+            require(t.actor == p, "Invalid decision probe actor order");
+            size_t child = t.children[action];
+            if (t.street == 5 && solver->node(c, child).street == 6)
+                replay_ctx = ctx;
+            replay_id = child;
         }
-        if (st.street == 7 && !expanded)
+        if (street == 7 && !expanded)
             expand();
-        size_t h = row(st, hero, ctx);
-        auto masses = solver->kernel(ctx, st.street).masses(hero, opp);
+        size_t h = observed_row;
+        auto masses = solver->kernel(ctx, street).masses(hero, opp);
         double mass = masses[h];
         require(mass > 0 && std::isfinite(mass),
                 "Observation has zero probability against saved opponent");
-        auto pi = policy(st);
+        auto pi = row_policy(ctx, id, h);
         auto probabilities = pi["probabilities"].get<std::vector<double>>();
         auto &t = solver->node(ctx, id);
         std::vector<double> values;
@@ -345,9 +374,9 @@ struct RankPracticePack {
         double best = *std::max_element(values.begin(), values.end()),
                br = solver->evaluate(hero, ctx, id, opp, 1, true)[h] / mass,
                local = std::max(0., br - profile),
-               tolerance = target * (solver->spec.paid[0] + solver->spec.paid[1]);
-        bool graded = pi["covered"].get<bool>() && quality()["meets_tolerance"].get<bool>() &&
-                      local <= tolerance;
+               tolerance = grading_target * (solver->spec.paid[0] + solver->spec.paid[1]);
+        bool graded = pi["covered"].get<bool>() &&
+                      quality()["meets_grading_tolerance"].get<bool>() && local <= tolerance;
         json actions = json::array();
         for (size_t a = 0; a < t.actions.size(); ++a)
             actions.push_back({{"action", t.actions[a]},
@@ -355,6 +384,13 @@ struct RankPracticePack {
                                {"standard_error", 0},
                                {"estimated_loss", std::max(0., best - values[a])},
                                {"loss_standard_error", 0}});
+        json reasons = json::array();
+        if (!pi["covered"].get<bool>())
+            reasons.push_back("no_coverage");
+        if (!quality()["meets_grading_tolerance"].get<bool>())
+            reasons.push_back("global_regret");
+        if (local > tolerance)
+            reasons.push_back("local_regret");
         pi["graded"] = graded;
         return {{"evaluation", "exact-rank-pack"},
                 {"policy", pi},
@@ -366,6 +402,7 @@ struct RankPracticePack {
                 {"local_tolerance_met", local <= tolerance},
                 {"comparison_tolerance", tolerance},
                 {"graded", graded},
+                {"grading_reasons", reasons},
                 {"continuation_fallback_fraction", 0},
                 {"quality", quality()},
                 {"note",
@@ -373,6 +410,40 @@ struct RankPracticePack {
                  "after this action. Opponent private cards and future draws are marginalized. "
                  "Grading also checks local best-response regret. This is the specified "
                  "conditional range game, not a full-hand or off-path Nash certificate."}};
+    }
+    json probe_advice(const json &probe) {
+        int hero = probe.at("hero"), street = probe.at("street");
+        require(hero == 0 || hero == 1, "Invalid decision probe seat");
+        require(street >= solver->spec.street && street <= 7, "Invalid decision probe street");
+        auto priv = probe.at("private").get<std::vector<int>>();
+        require(priv.size() == size_t(street == 7 ? 3 : 2), "Invalid observable private ranks");
+        for (int r : priv)
+            require(r >= 0 && r < 13, "Invalid decision probe rank");
+        if (priv[0] > priv[1])
+            std::swap(priv[0], priv[1]);
+        int ctx = -1;
+        if (street >= 6) {
+            auto sixth = probe.at("sixth").get<std::vector<int>>();
+            require(sixth.size() == 2 && sixth[0] >= 0 && sixth[0] < 13 && sixth[1] >= 0 &&
+                        sixth[1] < 13,
+                    "Invalid public sixth ranks");
+            ctx = context_index[sixth[0] * 13 + sixth[1]];
+            require(ctx >= 0, "Impossible decision probe public cards");
+        }
+        int shape = ctx < 0 ? 0 : solver->contexts[ctx].shape;
+        auto it = nodes[shape].find(probe.at("history").get<std::string>());
+        require(it != nodes[shape].end(), "Unknown decision probe history");
+        auto &t = solver->node(ctx, it->second);
+        require(!t.terminal && t.actor == hero && t.street == street,
+                "Probe is not this player's decision");
+        int h = solver->spec.street == 7
+                    ? triple_index[hero][(priv[0] * 13 + priv[1]) * 13 + priv[2]]
+                    : hole_index[hero][priv[0] * 13 + priv[1]];
+        require(h >= 0, "Probe private holding outside range");
+        if (street == 7 && solver->spec.street != 7)
+            h = river_index[hero][ctx][h * 13 + priv[2]];
+        require(h >= 0, "Impossible private seventh rank");
+        return advice_at(hero, ctx, it->second, size_t(h));
     }
     std::array<std::vector<double>, 2> node_reaches(int target_context, size_t target) const {
         auto reach = solver->spec.prior;
@@ -600,6 +671,8 @@ struct RankPracticePack {
             return browse(r);
         if (cmd == "metadata")
             return metadata();
+        if (cmd == "probe-advice")
+            return probe_advice(r.at("probe"));
         if (cmd == "evaluate" || cmd == "deviations")
             return {{"exact_best_response", true}, {"quality", quality()}, {"certified", false}};
         if (cmd == "reference-policy") {
@@ -761,6 +834,9 @@ inline std::unique_ptr<RankPracticePack> load_rank_pack(
     p->target = header.at("target_pot_fraction");
     require(std::isfinite(p->target) && p->target > 0 && p->target <= .01,
             "Practice accuracy target must be at most1% of pot");
+    p->grading_target = header.value("grading_pot_fraction", p->target);
+    require(std::isfinite(p->grading_target) && p->grading_target > 0 && p->grading_target <= .01,
+            "Invalid grading tolerance");
     p->title = header.at("title");
     p->range_note = header.at("range_note");
     report("preparing_table");
@@ -778,6 +854,52 @@ inline std::unique_ptr<RankPracticePack> load_rank_pack(
                 "Practice best-response certificate mismatch");
     report("ready", 1, 1);
     return p;
+}
+
+inline json local_training_quality(RankFifthSolver &solver, const json &request,
+                                   const json &quality,
+                                   const std::vector<uint8_t> *coverage = nullptr) {
+    const auto cases = request.value("local_cases", json::array());
+    require(cases.is_array() && cases.size() <= 8,
+            "Local training supports at most eight frozen decisions");
+    if (cases.empty())
+        return nullptr;
+    RankPracticePack view(solver);
+    view.target = request.value("target_pot_fraction", .01);
+    view.grading_target = request.value("grading_pot_fraction", .01);
+    view.measured = quality;
+    view.external_coverage = coverage;
+    view.prepare();
+    const double tolerance = request.value("local_target_pot_fraction", .01) *
+                             (solver.spec.paid[0] + solver.spec.paid[1]);
+    json rows = json::array();
+    size_t assessed = 0;
+    double worst = 0;
+    for (const auto &probe : cases) {
+        solver.check();
+        try {
+            auto advice = view.probe_advice(probe);
+            bool covered = advice["policy"]["covered"];
+            double regret = advice["local_regret"];
+            if (covered) {
+                ++assessed;
+                worst = std::max(worst, regret);
+            }
+            rows.push_back(
+                {{"id", probe.at("id")}, {"covered", covered}, {"local_regret", regret}});
+        } catch (const Budget &) {
+            throw;
+        } catch (const std::exception &e) {
+            rows.push_back({{"id", probe.at("id")}, {"covered", false}, {"error", e.what()}});
+        }
+    }
+    return {{"scope", "Frozen saved practice decisions only; not all information sets"},
+            {"cases", rows},
+            {"assessed", assessed},
+            {"total", cases.size()},
+            {"maximum_regret_chips", assessed ? json(worst) : json(nullptr)},
+            {"tolerance_chips", tolerance},
+            {"target_met", assessed == cases.size() && worst <= tolerance}};
 }
 
 // Consumes training arrays after optional resume checkpoint saving. The played
@@ -850,6 +972,7 @@ inline json write_rank_policy(RankFifthSolver &source, const json &r, const json
               {"chunk_elements", rank_checkpoint_chunk},
               {"layout_checksum", rank_layout_checksum(source)},
               {"target_pot_fraction", target},
+              {"grading_pot_fraction", r.value("grading_pot_fraction", .01)},
               {"quality", played},
               {"title", r.value("title", std::string("Solved conditional Razz practice"))},
               {"range_note",
@@ -872,7 +995,9 @@ inline json write_rank_policy(RankFifthSolver &source, const json &r, const json
             write("coverage", coverage);
         },
         true);
-    json result = {{"source_quality", original},
+    auto local_quality = local_training_quality(source, r, played, &coverage);
+    json result = {{"local_quality", local_quality},
+                   {"source_quality", original},
                    {"played_quality", played},
                    {"maximum_action_probability_error", max_error},
                    {"policy_bytes", weights.size() * 2 + coverage.size()},

@@ -9,7 +9,8 @@ import {
   View,
 } from "./types";
 import PlayingCard from "./PlayingCard";
-import { decisionReview } from "./practiceFeedback";
+import DecisionFeedback from "./DecisionFeedback";
+import PracticeScore, { usePracticeScore } from "./PracticeScore";
 import "./Practice.css";
 import PolicyLoadProgress from "./PolicyLoadProgress";
 
@@ -151,6 +152,7 @@ function History({ view }: { view: View }) {
 }
 
 export default function Practice({ job }: { job: Job }) {
+  const scoring = usePracticeScore(job.id);
   const [session, setSession] = useState<Session | null>(null),
     [hero, setHero] = useState(0),
     [hint, setHint] = useState<Advice | null>(null),
@@ -197,6 +199,8 @@ export default function Practice({ job }: { job: Job }) {
             })
           : await api<Session>("/sessions", { job_id: job.id, hero });
       await animation;
+      if (action && next.last_feedback)
+        scoring.record(next.last_feedback, `${next.id}:${next.revision}`);
       setSession(next);
     } catch (e) {
       setError((e as Error).message);
@@ -233,7 +237,6 @@ export default function Practice({ job }: { job: Job }) {
       : baseView;
   const seatedHero = view?.hero ?? hero;
   const feedback = hint || session?.last_feedback;
-  const review = feedback ? decisionReview(feedback) : null;
   const frontWagers =
     view && !view.terminal
       ? view.seats.reduce((sum, s) => sum + s.round, 0)
@@ -330,41 +333,6 @@ export default function Practice({ job }: { job: Job }) {
         />
       </div>
       <div className="practice-action-bar">
-        {!busy && feedback && review?.chosen && (
-          <div
-            className={`decision-banner verdict-${review.status}`}
-            role="status"
-            aria-label="Last decision feedback"
-          >
-            <div>
-              <strong>
-                {review.status === "mistake"
-                  ? `Mistake · ${actionLabel(review.chosen.action)}`
-                  : review.status === "within_tolerance"
-                    ? "Within solution tolerance"
-                    : "Ungraded comparison"}
-              </strong>
-              <span>
-                {review.canGrade
-                  ? `Measured loss: ${review.chosen.estimated_loss.toFixed(3)} chips`
-                  : "This solve is not accurate enough to label this decision right or wrong."}
-              </span>
-            </div>
-            <div className="preferred-options">
-              <small>
-                {review.status === "mistake"
-                  ? "Better options"
-                  : "Best measured options"}
-              </small>
-              {review.preferred.map((a) => (
-                <span key={a.action}>
-                  {actionLabel(a.action)}{" "}
-                  <b>{(100 * review.frequency(a.action)).toFixed(1)}%</b>
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
         <div className="table-caption">
           <span className="live-dot" />
           {view?.terminal ? "Hand complete" : "Heads-up Razz"}
@@ -395,71 +363,8 @@ export default function Practice({ job }: { job: Job }) {
           )}
         </div>
       </div>
-      {feedback && (
-        <div className="practice-feedback panel">
-          <div className="row between">
-            <div>
-              <span className="eyebrow">DECISION REVIEW</span>
-              <h3>
-                {feedback.graded
-                  ? "Measured decision feedback"
-                  : "Analysis only · ungraded"}
-              </h3>
-            </div>
-            {feedback.chosen_action && (
-              <span className="feedback-action">
-                You chose {actionLabel(feedback.chosen_action)}
-              </span>
-            )}
-          </div>
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Action</th>
-                  <th scope="col">Frequency</th>
-                  <th scope="col">EV (chips)</th>
-                  <th scope="col">One-action loss</th>
-                </tr>
-              </thead>
-              <tbody>
-                {feedback.actions.map((a) => (
-                  <tr
-                    key={a.action}
-                    className={`${feedback.chosen_action === a.action ? "chosen-option" : ""} ${review?.preferred.some((option) => option.action === a.action) ? "preferred-option" : ""}`}
-                  >
-                    <th scope="row">
-                      {actionLabel(a.action)}
-                      {review?.preferred.some(
-                        (option) => option.action === a.action,
-                      ) && (
-                        <small className="option-label">
-                          {review.canGrade
-                            ? "Within tolerance"
-                            : "Highest measured EV"}
-                        </small>
-                      )}
-                    </th>
-                    <td>
-                      {((review?.frequency(a.action) ?? 0) * 100).toFixed(1)}%
-                    </td>
-                    <td>{a.ev.toFixed(3)}</td>
-                    <td>{a.estimated_loss.toFixed(3)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {review?.canGrade && (
-            <p className="subtle">
-              Decision tolerance: {review.tolerance.toFixed(3)} chips. Mixed
-              options within this bound are not marked as mistakes. Comparisons
-              use this saved conditional solution.
-            </p>
-          )}
-          <p className="subtle">{feedback.note}</p>
-        </div>
-      )}
+      {feedback && <DecisionFeedback feedback={feedback} />}
+      <PracticeScore score={scoring.score} reset={scoring.reset} />
       {view && <History view={view} />}
     </section>
   );

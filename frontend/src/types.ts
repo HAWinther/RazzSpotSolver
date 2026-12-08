@@ -17,6 +17,9 @@ export type Options = {
   memory_mb: number;
   threads: number;
   target_pot_fraction: number;
+  grading_pot_fraction?: number;
+  local_target_pot_fraction?: number;
+  stop_when?: "global" | "local" | "both";
   keep_checkpoint: boolean;
 };
 export type Quality = {
@@ -24,6 +27,14 @@ export type Quality = {
   exploitability_mbb: number;
   exploitability_percent_starting_pot: number;
   meets_tolerance?: boolean;
+};
+export type LocalQuality = {
+  assessed: number;
+  total: number;
+  maximum_regret_chips: number | null;
+  tolerance_chips: number;
+  target_met: boolean;
+  scope: string;
 };
 export type Job = {
   id: string;
@@ -40,6 +51,9 @@ export type Job = {
   error?: string;
   result?: {
     quality: Quality;
+    local_quality?: LocalQuality | null;
+    global_target_met?: boolean;
+    target_met?: boolean;
     iterations: number;
     elapsed_wall_seconds?: number;
   };
@@ -48,6 +62,7 @@ export type Job = {
     iterations: number;
     elapsed_wall_seconds?: number;
     latest_quality?: Quality;
+    local_quality?: LocalQuality | null;
   };
 };
 export type ClassSummary = {
@@ -104,9 +119,14 @@ export type Advice = {
   graded: boolean;
   note: string;
   local_regret: number;
+  grading_reasons?: string[];
+  quality?: Quality & {
+    grading_tolerance?: number;
+    meets_grading_tolerance?: boolean;
+  };
   chosen_action?: string;
   comparison_tolerance?: number;
-  policy: { actions: string[]; probabilities: number[] };
+  policy: { actions: string[]; probabilities: number[]; covered?: boolean };
   actions: { action: string; ev: number; estimated_loss: number }[];
 };
 export type Session = {

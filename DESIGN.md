@@ -10,7 +10,7 @@ Package the proven rank-native heads-up fifth-to-seventh solver. Fifth/sixth roo
 
 `checkpoint_io.h` and `rank_checkpoint.h` handle optional resumable training files. `rank_pack.h` exports compact practice policies, remeasures them with exact best responses, and provides strategy browsing and practice RPC. Default export consumes the completed training tables, avoiding an unnecessary multi-gigabyte intermediate checkpoint. `session.h` contains history/state serialization helpers. `main.cpp` exposes only plan, solve, inspect and RPC.
 
-A completed policy's exact quality is its two information-respecting best-response values, their half sum, and seat-zero profile value. The quantized policy is evaluated independently of the training policy. Partial policies are usable but globally ungraded. Local grading also tests the acting holding's best-response regret. These measurements are conditional-game statements; they do not validate inferred upstream ranges or off-path equilibrium behavior.
+A completed policy's exact quality is its two information-respecting best-response values, their half sum, and seat-zero profile value. The quantized policy is evaluated independently of the training policy. Partial policies are usable; grading depends on its independent tolerance rather than the training stopping criterion. Local grading also tests the acting holding's best-response regret. These measurements are conditional-game statements; they do not validate inferred upstream ranges or off-path equilibrium behavior.
 
 ## Local application
 
@@ -222,3 +222,26 @@ or navigation. Indeterminate phases report elapsed time, with no invented ETA
 or overall percent. A cached action keeps its existing table feedback. Progress
 contains no cards/session internals, and all prior checksums, masking, revision
 checks and exact policy certificates remain in place.
+
+## Independent grading, saved-decision targets and session score
+
+New solves store grading_pot_fraction separately from target_pot_fraction. Legacy
+policy headers fall back to their original target. Advice requires coverage,
+overall exploitability and local best-response regret within the grading limit.
+The shared native advice evaluator accepts observable-only probes: own private
+ranks, revealed sixth-street ranks, street and betting history. Saved probes
+never include opponent hidden cards or future private draws.
+
+Local training freezes at most eight probes and evaluates maximum local regret
+at quality checkpoints and again on the final quantized policy. A borrowed pack
+view avoids copying the solver's numeric tables. Stop criteria are global, local
+or their conjunction. Uncovered cases fail the local target. Node imports
+independently re-evaluate exported-policy probes rather than trusting reported
+success. This is a scoped diagnostic, not a bound over all information sets.
+Training remains full-spot DCFR.
+
+Feedback displays all legal action frequencies and EVs below the graded verdict;
+ungraded reasons are subordinate. Successful action replies increment a browser
+session score keyed by immutable strategy job ID. Advice does not increment it.
+Accuracy excludes ungraded choices; EV-loss sums are distinguished from winnings.
+Recent decision EVs and reset are available.

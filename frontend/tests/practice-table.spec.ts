@@ -179,11 +179,22 @@ test("a graded mistake displays better options and a wager moves into the pot", 
   const next = await (await response).json();
   expect(next.last_feedback.graded).toBeTruthy();
   expect(next.last_feedback.chosen_action).toBe("check");
-  await expect(page.locator(".decision-banner.verdict-mistake")).toBeVisible();
+  await expect(
+    page.locator(".decision-feedback.verdict-mistake"),
+  ).toBeVisible();
   await expect(page.getByLabel("Last decision feedback")).toContainText(
-    "Better options",
+    "Mistake",
   );
-  await expect(page.getByLabel("Last decision feedback")).toContainText("Bet");
+  await expect(
+    page.getByLabel("Decision feedback", { exact: true }),
+  ).toContainText("bet");
+  const score = page.getByLabel("Training session score", { exact: true });
+  await expect(
+    score
+      .locator("dl > div")
+      .filter({ has: page.locator("dt", { hasText: /^Mistakes$/ }) })
+      .locator("dd"),
+  ).toHaveText("1");
   await page.screenshot({
     path: "/private/tmp/razz-poker-table-mistake.png",
     fullPage: true,
@@ -207,6 +218,21 @@ test("a graded mistake displays better options and a wager moves into the pot", 
     animations: "disabled",
   });
   const result = await (await bettingResponse).json();
+  await expect(page.getByLabel("Last decision feedback")).toContainText(
+    "Correct",
+  );
+  await expect(
+    score
+      .locator("dl > div")
+      .filter({ has: page.locator("dt", { hasText: /^Correct$/ }) })
+      .locator("dd"),
+  ).toHaveText("1");
+  await expect(
+    score
+      .locator("dl > div")
+      .filter({ has: page.locator("dt", { hasText: /^Accuracy$/ }) })
+      .locator("dd"),
+  ).toHaveText("50.0%");
   await expect(
     page.getByRole("button", { name: "New hand", exact: true }),
   ).toBeEnabled();
@@ -221,6 +247,22 @@ test("a graded mistake displays better options and a wager moves into the pot", 
       );
     else await expect(page.getByLabel(label)).toHaveCount(0);
   }
+  await page.getByRole("button", { name: "Library", exact: true }).click();
+  await page
+    .locator("article")
+    .filter({ hasText: titles[5] })
+    .getByRole("button", { name: "Practise", exact: true })
+    .click();
+  await expect(
+    page.getByLabel("Training session score", { exact: true }),
+  ).toContainText("50.0%");
+  await page.getByRole("button", { name: "Reset score", exact: true }).click();
+  await expect(
+    page
+      .getByLabel("Training session score", { exact: true })
+      .locator("dd")
+      .first(),
+  ).toHaveText("0");
 });
 
 test("decision grading respects mixed-action tolerance and ungraded solves", () => {

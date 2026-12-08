@@ -29,6 +29,16 @@ json solve(const json &request, bool plan) {
     const int every = request.value("check_every", 25), threads = request.value("threads", 8);
     const double seconds = request.value("seconds", 1800.),
                  target = request.value("target_pot_fraction", .01);
+    const double grading = request.value("grading_pot_fraction", .01),
+                 local_target = request.value("local_target_pot_fraction", .01);
+    const std::string stop_when = request.value("stop_when", std::string("global"));
+    require(std::isfinite(grading) && grading > 0 && grading <= .01 &&
+                std::isfinite(local_target) && local_target > 0 && local_target <= .01 &&
+                (stop_when == "global" || stop_when == "local" || stop_when == "both"),
+            "Invalid training targets");
+    require(stop_when == "global" ||
+                (request.contains("local_cases") && !request["local_cases"].empty()),
+            "Local training needs frozen practice decisions");
     require(memory >= 64 && memory <= 10240 && limit >= 1 && limit <= 1000000 && every >= 1 &&
                 threads >= 1 && threads <= 128 && seconds > 0 && seconds <= 28800 && target > 0 &&
                 target <= .01,
@@ -76,7 +86,14 @@ json solve(const json &request, bool plan) {
     if (!resume.empty())
         load_rank_checkpoint(solver, resume, check);
     const uint64_t starting = solver.iterations;
-    json quality = nullptr, curve = json::array();
+    json quality = nullptr, local_quality = nullptr, curve = json::array();
+    auto targets_met = [&](const json &q, const json &local) {
+        bool global_met = q["exploitability_percent_starting_pot"].get<double>() <= target * 100;
+        bool local_met = !local.is_null() && local.value("target_met", false);
+        return stop_when == "global"  ? global_met
+               : stop_when == "local" ? local_met
+                                      : global_met && local_met;
+    };
     uint64_t measured = UINT64_MAX;
     std::string reason = "iteration_budget";
     auto progress = [&](const std::string &state) {
@@ -87,13 +104,17 @@ json solve(const json &request, bool plan) {
              {"elapsed_wall_seconds", elapsed()},
              {"peak_rss_mb", rss_mb()},
              {"latest_quality", quality},
+             {"local_quality", local_quality},
              {"quality_iterations", measured == UINT64_MAX ? json(nullptr) : json(measured)}});
     };
     auto measure = [&]() {
         quality = solver.quality();
+        local_quality = local_training_quality(solver, request, quality);
         measured = solver.iterations;
-        curve.push_back(
-            {{"iterations", measured}, {"elapsed_wall_seconds", elapsed()}, {"quality", quality}});
+        curve.push_back({{"iterations", measured},
+                         {"elapsed_wall_seconds", elapsed()},
+                         {"quality", quality},
+                         {"local_quality", local_quality}});
     };
     progress("solving");
     try {
@@ -102,7 +123,7 @@ json solve(const json &request, bool plan) {
             solver.iteration();
             if (solver.iterations % uint64_t(every) == 0 || i + 1 == limit) {
                 measure();
-                if (quality["exploitability_percent_starting_pot"].get<double>() <= target * 100) {
+                if (targets_met(quality, local_quality)) {
                     reason = "target_reached";
                     break;
                 }
@@ -143,10 +164,16 @@ json solve(const json &request, bool plan) {
         result["quality"] = exported["played_quality"];
         result["policy"] = policy;
         result["policy_export"] = exported;
+        local_quality = exported["local_quality"];
     } else
         result["quality"] = quality;
-    result["target_met"] =
+    result["target_met"] = targets_met(result["quality"], local_quality);
+    result["global_target_met"] =
         result["quality"]["exploitability_percent_starting_pot"].get<double>() <= target * 100;
+    result["local_quality"] = local_quality;
+    result["stop_when"] = stop_when;
+    result["grading_pot_fraction"] = grading;
+    result["local_target_pot_fraction"] = local_target;
     result["elapsed_wall_seconds"] = elapsed();
     result["peak_rss_mb"] = rss_mb();
     result["dcfr_parameters"] = {{"alpha", 1.5}, {"beta", 0.}, {"gamma", 2.}};

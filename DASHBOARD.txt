@@ -80,3 +80,11 @@ successfully with genuine progress. 80 Python/native + 16 browser tests pass;
 A test-isolation error added nine test jobs; those entries were removed and a
 pre-import disposable-workspace guard now protects the user Library. User saves
 preserved; the 105-sweep all-holdings entry has no live engine/completed policy.
+
+2026-12-08 Practice: green Correct/red Mistake, all legal action frequencies/EVs,
+and subordinate ungraded reasons. Session score across hands/tab switches:
+correct/mistake/ungraded counts, graded accuracy, EV losses and recent EVs.
+Independent grading tolerance; Library can train toward overall gap, up to eight
+frozen saved-decision local regrets, or both. Whole-spot training unchanged.
+Local targets are remeasured on exported policies and independently on import.
+Validation and local deployment recorded in RESULTS.md.

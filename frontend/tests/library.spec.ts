@@ -77,6 +77,9 @@ test("refresh stays in Library and continuation resumes the saved checkpoint", a
     iterations: 7,
     seconds: 60,
     target_pot_fraction: 1e-11 / 100,
+    grading_pot_fraction: saved.options.grading_pot_fraction,
+    local_target_pot_fraction: saved.options.local_target_pot_fraction,
+    stop_when: "global",
   });
   const continued = await result.json();
   expect(continued.id).not.toBe(source.id);

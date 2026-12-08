@@ -19,7 +19,7 @@ Open http://127.0.0.1:8787. Start with **Quick full-deck example · narrow range
 - Select all holdings, a range preset, grid weights, or the weighted text editor (`A2: 1`, `A3: 0.5`). Weights apply to each available physical combination; card removal is exact.
 - Set each seat's total committed chips, big bet, and bet cap. A cap of four allows one bet and three raises. To start facing a bet/raise, enter street-start contributions and use the **Root: check/bet/raise** buttons. These add chips automatically. Reset removes those round contributions. The stored committed amounts always include the root prefix; they are not charged twice.
 - Estimate resources before a large solve. The default saves only the played policy; enable a resumable checkpoint only when needed. Full-range fifth-street four-bet games still need several GiB RAM; use the resource estimate for your spot and precision.
-- A stopped/time-limited solve saves the last completed iteration where possible. Final measurement and policy writing can take extra time. Partial policies are labelled and do not receive trainer grades.
+- A stopped/time-limited solve saves the last completed iteration where possible. Final measurement and policy writing can take extra time. Partial policies are labelled; grading uses the separate grading tolerance and local-regret check.
 
 ## Enter a hand from third street
 
@@ -68,7 +68,7 @@ python3 scripts/node_solve.py --threads 32 --resume results/resume.razz --output
 
 This solves the complete **specified conditional HU game from its selected fifth/sixth/seventh root** with full rank chance, card removal and information-respecting best responses. It does not solve third/fourth street or multiway games, and user ranges are assumptions. The opponent's seventh card stays private during betting. Strategy browsing allows sixth-street draw selection and private seventh-rank filtering.
 
-Exploitability is half NashConv, shown as percent of starting pot and milli-big-bets (mbb). Quality is measured again after policy quantization. Trainer advice integrates over opponent holdings and future draws. Grading requires both the saved policy's global tolerance and the decision's local best-response tolerance; ungraded advice remains available.
+Exploitability is half NashConv, shown as percent of starting pot and milli-big-bets (mbb). Quality is measured again after policy quantization. Trainer advice integrates over opponent holdings and future draws. Grading requires both the saved policy's overall gap and the decision's local best-response regret to meet the independent grading tolerance; ungraded advice remains available.
 
 ## Review by hand class
 
@@ -128,8 +128,8 @@ Practise uses an illustrated heads-up table. Your two hole cards sit lower than
 up-cards; the opponent's private cards remain face down. Current-street wagers
 appear as chip stacks in front of each seat, then collect into the central pot.
 After acting, decision feedback shows measured EV loss and better options with
-the saved strategy's frequencies. Choices within the solve's tolerance are not
-marked as mistakes; insufficiently accurate solutions remain ungraded.
+the saved strategy's frequencies. Choices within the grading tolerance are marked Correct; choices outside it are
+marked Mistake when the strategy and decision pass the grading checks.
 
 Library has a Refresh button that updates progress without reloading the page.
 Progress also updates automatically every two seconds. Continue iterations
@@ -169,3 +169,26 @@ and decoding show genuine percentages and MiB counts; other stages show elapsed
 time and an indeterminate bar. A completed read is followed by quality checks,
 so 100% decoded does not mean the hand is ready yet. Cached betting actions do
 not flash a loading panel. Loading still checks file integrity and exact quality.
+
+## Practice feedback and training targets
+
+After an action, a green Correct or red Mistake banner leads the feedback. Every
+legal action is listed with its saved frequency, measured EV and one-action EV
+loss. Ungraded comparisons keep the table and show the reason underneath.
+
+Session score counts correct, mistaken and ungraded decisions, graded accuracy,
+cumulative and average graded EV loss, and the latest 20 action EVs. Ungraded
+choices are excluded from accuracy. Summed one-action EV losses are a diagnostic,
+not bankroll winnings. The score survives hands and tab switches in the current
+browser tab, separately for each saved strategy. Reset score starts over.
+
+Solve convergence and decision grading are independent. Tightening the overall
+solve target does not tighten the grading tolerance. Library training can stop
+on the overall gap, saved-decision local regret, or both. Local checks freeze up
+to eight observable practice decisions from the same spot and its training
+ancestry, prioritizing the current strategy's cases. They do not certify every
+possible decision. The whole spot is still trained; the criterion controls
+stopping. Local checks add work to quality measurements; missing coverage
+prevents success. Checkpoints continue training; policies without one start
+fresh with the same spot and selected cases. Node imports independently
+remeasure local targets. Existing policies retain their original grading limit.

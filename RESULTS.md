@@ -538,3 +538,30 @@ this guard, and the user Library afterward contains only its two original jobs.
 The normal local app is running on port 8787 with the updated backend. No new
 research or user solve was started. Next useful performance work is profiling
 and reducing large-policy decode time, now visible in the loading stages.
+
+## 2026-12-08 — Practice verdicts, session score and separate targets
+
+Practice now leads graded actions with green Correct/red Mistake. All legal
+actions have frequencies, EVs and measured one-action losses. Ungraded reasons
+sit below the comparison. The session score counts correct/mistaken/ungraded
+decisions, graded accuracy and EV loss, plus recent action EVs; it persists
+across hands and tab switches within the browser tab and can be reset.
+
+Grading tolerance is independent of the solve stopping target. Library training
+can stop on overall exploitability, local regret on up to eight frozen observed
+practice decisions, or both. Cases exclude opponent hidden/future cards and are
+scoped to the same spot's training ancestry. This is not all-information-set
+certification or case-only training. Fresh training is explicit when no resume
+checkpoint exists. Final local targets use the quantized played policy; imported
+node targets are independently remeasured instead of trusting reported success.
+
+Validation: 16 product/loading/training tests pass, including a forged node-local
+success report rejected by remeasurement, observable-only case collection,
+continuing beyond an already-met global goal, and unchanged grading after
+tightening the solve target. The other 68 native/math tests passed after the
+shared advice refactor (84 total across batches). Independent old/new native
+advice comparisons matched exactly on 23 decisions. All 17 browser tests pass,
+including correct/mistake scoring, reset and persistence, subordinate ungraded
+feedback and a real local-target Library training flow. TypeScript, production
+build and diff whitespace checks pass. Release float32/float64 binaries built.
+No performance speedup or full-hand quality claim. User saves preserved.

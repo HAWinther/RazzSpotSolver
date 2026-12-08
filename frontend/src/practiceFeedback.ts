@@ -22,5 +22,23 @@ export function decisionReview(feedback: Advice) {
         : "within_tolerance";
   const frequency = (action: string) =>
     feedback.policy.probabilities[feedback.policy.actions.indexOf(action)] ?? 0;
-  return { status, chosen, preferred, tolerance, canGrade, frequency };
+  const reasons: string[] = [];
+  if (!validTolerance)
+    reasons.push("This saved strategy has no grading tolerance.");
+  if (feedback.policy.covered === false)
+    reasons.push("This decision has no saved strategy coverage.");
+  const overall =
+    feedback.quality?.meets_grading_tolerance ??
+    feedback.quality?.meets_tolerance;
+  if (overall === false)
+    reasons.push("The overall strategy gap exceeds the grading tolerance.");
+  if (validTolerance && feedback.local_regret > tolerance)
+    reasons.push(
+      `Local regret ${feedback.local_regret.toFixed(3)} chips exceeds the ${tolerance.toFixed(3)}-chip grading limit.`,
+    );
+  if (!canGrade && !reasons.length)
+    reasons.push(
+      "This decision is not certified at the saved grading tolerance.",
+    );
+  return { status, chosen, preferred, tolerance, canGrade, frequency, reasons };
 }

@@ -28,6 +28,9 @@ const defaults: Options = {
   memory_mb: 10240,
   threads: 8,
   target_pot_fraction: 0.01,
+  grading_pot_fraction: 0.01,
+  local_target_pot_fraction: 0.01,
+  stop_when: "global",
   keep_checkpoint: false,
 };
 function App() {
@@ -104,11 +107,12 @@ function App() {
     setError("");
     try {
       const continued = await api<Job>("/jobs", {
-        title: `${source.title.slice(0, 110)} continued`,
+        title: `${source.title.slice(0, 110)} ${source.can_resume ? "continued" : "trained"}`,
         range_note: source.range_note || manualRangeNote,
         spot: source.spot,
         options: continuation,
-        resume_job: source.id,
+        resume_job: source.can_resume ? source.id : null,
+        training_source_job: source.id,
       });
       showStartedJob(continued);
       await refresh();
@@ -424,7 +428,28 @@ function App() {
                     }
                   />
                 </label>
+                <label>
+                  Decision grading tolerance (% of pot)
+                  <input
+                    type="number"
+                    min="0.000001"
+                    max="1"
+                    step="any"
+                    value={(options.grading_pot_fraction ?? 0.01) * 100}
+                    onChange={(e) =>
+                      setOptions({
+                        ...options,
+                        grading_pot_fraction: Number(e.target.value) / 100,
+                      })
+                    }
+                  />
+                </label>
               </div>
+              <p className="subtle">
+                The grading tolerance stays fixed when you tighten the solve
+                target. Local decision training is available in Library after
+                practising.
+              </p>
               <label className="check">
                 <input
                   type="checkbox"
@@ -547,6 +572,34 @@ function App() {
                   iterations · {j.progress?.state || ""} ·{" "}
                   {(j.bytes / 1024 ** 2).toFixed(1)} MiB saved
                 </p>
+                {j.options.stop_when && j.options.stop_when !== "global" && (
+                  <p className="subtle">
+                    Training goal:{" "}
+                    {j.options.stop_when === "both"
+                      ? "overall and saved-decision targets"
+                      : "saved-decision local regret"}
+                    .
+                    {j.result?.target_met &&
+                      j.result.global_target_met === false &&
+                      " Overall accuracy target is still unmet."}
+                  </p>
+                )}
+                {(j.result?.local_quality || j.progress?.local_quality) &&
+                  (() => {
+                    const local = (j.result?.local_quality ||
+                      j.progress?.local_quality)!;
+                    return (
+                      <p className="subtle">
+                        Saved-decision checks: {local.assessed}/{local.total}{" "}
+                        covered · worst local regret{" "}
+                        {local.maximum_regret_chips?.toFixed(4) ??
+                          "unavailable"}{" "}
+                        chips · target {local.tolerance_chips.toFixed(4)} chips
+                        · {local.target_met ? "met" : "not met"}. Scope: frozen
+                        saved decisions only.
+                      </p>
+                    );
+                  })()}
                 {j.range_note && <p className="subtle">{j.range_note}</p>}
                 {j.error && <p className="error">{j.error}</p>}
                 <div className="row wrap">
@@ -582,7 +635,7 @@ function App() {
                   >
                     Copy and edit spot
                   </button>
-                  {j.can_resume && j.status !== "running" && (
+                  {(j.can_resume || j.has_policy) && j.status !== "running" && (
                     <ContinueSolve
                       job={j}
                       disabled={

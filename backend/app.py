@@ -18,6 +18,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import jobs
+from .training import decision_probe, saved_decisions
 from .engine import CLIENT
 from .models import SolveInput, normalize_spot
 from .presets import presets
@@ -231,6 +232,13 @@ async def import_result(request: Request):
         Path(path).unlink(missing_ok=True)
 
 
+@app.get("/api/jobs/{identifier}/training-cases")
+def training_cases(identifier: str):
+    cases, total = saved_decisions(identifier)
+    return {"selected": len(cases), "available": total,
+            "scope": "Up to eight saved practice decisions; not all information sets"}
+
+
 @app.get("/api/jobs/{identifier}/load-progress")
 def load_progress(identifier: str):
     get_job(identifier)
@@ -283,10 +291,17 @@ def get_session(identifier: str):
 
 @app.post("/api/sessions/{identifier}/advice")
 def advice(identifier: str):
-    session = json.loads(session_path(identifier).read_text())
-    return CLIENT.call(
-        usable(session["job_id"]), {"cmd": "advice", "internal": session["internal"]}
-    )
+    with SESSION_LOCK:
+        session = json.loads(session_path(identifier).read_text())
+        job = usable(session["job_id"])
+        feedback = CLIENT.call(job, {"cmd": "advice", "internal": session["internal"]})
+        probe = decision_probe(job, session["internal"], street=session["view"]["street"])
+        if probe:
+            records = session.get("training_decisions", [])
+            records.append({"probe": probe, "local_regret": feedback["local_regret"]})
+            session["training_decisions"] = records[-64:]
+            atomic_json(session_path(identifier), session)
+        return feedback
 
 
 @app.post("/api/sessions/{identifier}/action")
@@ -302,6 +317,11 @@ def action(identifier: str, body: ActionInput):
             job, {"cmd": "step", "internal": session["internal"], "action": body.action}
         )
         feedback["chosen_action"] = body.action
+        probe = decision_probe(job, session["internal"], street=session["view"]["street"])
+        if probe:
+            records = session.get("training_decisions", [])
+            records.append({"probe": probe, "local_regret": feedback["local_regret"]})
+            session["training_decisions"] = records[-64:]
         session.update(
             internal=result["internal"],
             view=result["view"],

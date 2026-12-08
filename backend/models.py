@@ -1,7 +1,7 @@
 """Validated inputs for heads-up fifth-to-seventh conditional spots."""
 
 from collections import Counter
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -15,6 +15,9 @@ class Options(BaseModel):
     memory_mb: int = Field(default=10240, ge=64, le=10240)
     threads: int = Field(default=8, ge=1, le=128)
     target_pot_fraction: float = Field(default=0.01, gt=0, le=0.01)
+    grading_pot_fraction: float = Field(default=0.01, gt=0, le=0.01)
+    local_target_pot_fraction: float = Field(default=0.01, gt=0, le=0.01)
+    stop_when: Literal["global", "local", "both"] = "global"
     keep_checkpoint: bool = False
 
 
@@ -27,6 +30,7 @@ class SolveInput(BaseModel):
     )
     options: Options = Field(default_factory=Options)
     resume_job: str | None = None
+    training_source_job: str | None = None
 
 
 def normalize_spot(value: dict) -> dict:
