@@ -605,3 +605,8 @@ all five practice-table checks. Progress presentation uses delayed real browse
 responses with controlled stage samples; existing native progress tests cover
 actual counters. TypeScript, production build and diff checks pass; screenshot
 inspected. Updated frontend is served by the existing app; no restart required.
+
+Strategy acting-seat headings now include public board ranks, e.g.
+“Street 5 · Seat 1 (K78) to act”. Fifth-root reviews append the selected public
+sixth card on later streets; private cards are never included. Frontend-only.
+TypeScript/build and five existing strategy/late-street browser checks pass.

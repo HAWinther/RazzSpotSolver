@@ -124,7 +124,15 @@ export default function Strategy({ job }: { job: Job }) {
             <>
               <div className="row between">
                 <h3>
-                  Street {data.street} · Seat {data.actor + 1} to act
+                  Street {data.street} · Seat {data.actor + 1} (
+                  {job.spot.boards[data.actor]
+                    .concat(
+                      rootStreet(job.spot) === 5 && data.street >= 6 && sixth
+                        ? [sixth[data.actor]]
+                        : [],
+                    )
+                    .join("")}
+                  ) to act
                 </h3>
                 {data.street === 7 && (
                   <label>
