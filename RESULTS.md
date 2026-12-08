@@ -619,3 +619,75 @@ GPL-3.0-only frontend metadata and README notice; retained vendored MIT notices.
 Node source bundles include LICENSE. Generated dependencies/builds, user solves
 and study workspaces remain excluded. No study branch or local runtime data is
 included in this push.
+
+## 2026-12-08 — Alternating DCFR player updates
+
+The former solver computed both players’ deltas against one frozen strategy and
+committed them together. Alternating now lets the second traversal see the first
+player’s updated regret-matched strategy. Both traversals still count as one
+iteration. DCFR parameters stay alpha=1.5, beta=0, gamma=2. A virtual staged view
+preserves full-sweep cancellation without copying persistent tables.
+
+Exact best-response pilot curves, float32 tables, double values/BR, threads=8:
+all rank pairs per player, starting pot 18, big bet 8. Sixth/river cap four;
+fifth cap one. Weighted case uses nonuniform rank holdings. Equal-sweep figures:
+
+| Spot | Simultaneous at 100 (mbb) | Alternating at 100 (mbb) | Ratio | Simultaneous at 400 | Alternating at 400 |
+|---|---:|---:|---:|---:|---:|
+| sixth-unpaired | 19.099069 | 1.604199 | 11.91x | 3.683010 | 0.083071 |
+| sixth-paired | 0.871793 | 0.310508 | 2.81x | 0.013775 | 0.004906 |
+| sixth-weighted | 19.399689 | 2.470833 | 7.85x | 4.027740 | 0.122902 |
+| river-unpaired | 16.396692 | 0.869665 | 18.85x | 4.496424 | 0.110227 |
+| fifth-cap-one | 4.558316 | 0.226731 | 20.10x | 0.428519 | 0.014428 |
+
+Pilot wall times overlapped compilation/tests and are not clean performance
+claims. All pilot numerical endpoints remain valid. Curves against sweeps and
+wall time, requests and CSV are retained at
+workspace/validation/2026-12-08-alternating/. Convergence plot: convergence.png.
+
+CLEAN NATIVE REPEATS
+Three sequential, order-balanced repeats per mode after our builds/tests ended,
+using the production solve/export path on full-range K78J / 269Q, cap four.
+These include quantized-policy exact BR and export time. Ordinary background
+Mac workload remained and timing variance was visible.
+
+| Setting | Simultaneous median wall | Alternating median wall | Simultaneous median mbb | Alternating median mbb |
+|---|---:|---:|---:|---:|
+| 100-sweeps | 1.703s | 1.950s | 19.099176 | 1.606755 |
+| 3-second-budget | 3.092s | 3.084s | 10.818794 | 0.933805 |
+
+At the equal three-second training budget, total wall time including finalization
+was about 3.09s in both modes and median exploitability was 11.59x lower. Paired
+repeat ratios ranged from 5.02x to 11.77x. At 100 sweeps, alternating cost about
+14.5% more median wall time but had 11.89x lower exploitability. This isolates
+schedule effects inside Spot Solver; the unnamed other solver was not run.
+There is no universal 10x guarantee, no cap-four fifth timing claim and no
+full-hand claim. The paired-board gain is materially smaller.
+
+VALIDATION AND ROLLOUT
+The literal half-commit reference agrees bit for bit in float32 and float64,
+for CFR and DCFR, all three commit modes, and threaded traversal. Cancellation
+during the second traversal leaves the persistent tables and iteration count
+unchanged; a subsequent complete iteration matches the reference. New and
+actual legacy checkpoints resume identically to matching fresh runs. The old
+50-sweep simultaneous value regression remains explicitly tested.
+
+91 Python/native tests pass across batches. The initial suite had 88 passes
+and three obsolete product-test expectations: fixed simultaneous profile value,
+fixed 50-sweep stopping count (now 25), and a stop/resume comparison accidentally
+using the old installed engine. Those were corrected; all ten targeted product
+and checkpoint checks pass on the final build. The independently installed
+engine checkpoint check also passes. Five real browser solve/library/practice
+workflows pass. Separate Release float32/float64 builds and diff checks pass.
+
+Fresh Mac/node solves now default to alternating. Existing saved policies and
+running native processes are preserved. Old checkpoints retain simultaneous
+updates for reproducibility; use a fresh solve for the new schedule. Checkpoint
+and policy metadata record it. CLI can explicitly select either schedule, with
+matching required on resume. Both tested binaries installed atomically.
+
+Reference: Brown & Sandholm, Discounted Regret Minimization (2019), and the
+authors’ alternation overview:
+https://www.cs.cmu.edu/~sandholm/cs15-888F25/CFRspeedups-Slides.pdf
+Next useful comparison: reproduce the user’s exact spot and target with both
+solvers, including iteration definitions and exported-policy quality.

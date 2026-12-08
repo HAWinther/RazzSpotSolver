@@ -99,3 +99,9 @@ reach. Detailed rows retained; Bricked classification explained inline.
 Strategy now shares Practice's real policy-load progress: percentages for
 byte-based phases, stage names and elapsed time; indeterminate during quality
 checks or class-EV calculations. Frontend-only change, no solver changes.
+
+2026-12-08 alternating DCFR: fresh solves now let player two see player one's
+staged regret update, while publishing only complete two-traversal sweeps. Old
+checkpoints retain simultaneous updates; fresh solves use alternating. Exact
+convergence comparisons show substantial, spot-dependent gains. See RESULTS.md
+for measured gaps, timing limits and validation. No full-hand claim.

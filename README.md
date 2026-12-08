@@ -217,3 +217,32 @@ when the requested view is ready or an error is shown.
 Razz Spot Solver is licensed under the [GNU General Public License version 3](LICENSE)
 (SPDX: GPL-3.0-only). Third-party dependencies retain their respective licenses;
 `vendor/json.hpp` is MIT-licensed and retains its original notices.
+
+## Player update schedule
+
+New solves use alternating DCFR updates: the second player sees the first
+player's newly updated regrets. One reported iteration still includes both
+player traversals. Discount parameters remain alpha=1.5, beta=0, gamma=2.
+Updates remain transactional, so stopping during either traversal retains the
+last fully completed iteration. No extra full training-table copy is required.
+
+Checkpoints store their schedule. Continuing an older checkpoint preserves
+simultaneous updates for reproducibility; start a fresh solve to use the new
+schedule. Existing saved policies remain unchanged. Native requests can set
+`player_updates` to `simultaneous` or `alternating`; an explicit resume setting
+must match the checkpoint. The native result records the schedule.
+
+A reproducible convergence comparison is provided by
+`scripts/benchmark_player_updates.py`, using the test harness built with:
+
+```sh
+c++ -std=c++17 -O3 -pthread -DRAZZ_RANK_FLOAT32=1 -I engine \
+  tests/player_updates_harness.cpp -lz -o build/player-updates-benchmark
+python3 scripts/benchmark_player_updates.py --engine build/player-updates-benchmark \
+  --output workspace/validation/player-updates --iterations 400
+```
+
+Run timings without other compute jobs. Each curve uses exact best responses;
+iteration count, training time and wall time including quality checks are saved
+separately. Equal-iteration gains depend on the spot and are not a universal
+wall-time speedup.

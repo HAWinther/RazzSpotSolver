@@ -261,3 +261,22 @@ multiple seventh-card rows without an unweighted average. Zero reach is grey.
 Selecting a cell reveals exact percentages; the detailed per-seventh table stays
 available and expanded across filter updates. Class labels and solver arithmetic
 are unchanged; Bricked is explained inline from hand_class_id semantics.
+
+## Alternating updates without a partial commit
+
+The CLI defaults to alternating updates for fresh solves; the numerical class
+retains its simultaneous default for explicit legacy/reference callers. During
+the second traversal, policy_into evaluates player zero's old regret plus its
+staged delta, applies the normal DCFR discount, rounds to table precision and
+regret-matches that virtual result. Player one's own policy is unchanged until
+its traversal completes. Average contributions use each player's own traversal
+policy and updated reaches. Both players' persistent tables are published once,
+after both traversals and numeric validation. Exceptions clear the virtual view
+and leave persistent tables/iteration count unchanged. Threaded public-context
+workers only read the virtual-view selector until joined.
+
+This matches literal player-zero commit / player-one traversal / player-one
+commit while retaining full-sweep rollback and existing memory usage. Checkpoint
+and played-policy headers record player_updates; absent legacy metadata means
+simultaneous. Loading a checkpoint restores its schedule, and explicit conflicting
+CLI requests fail. A derived sixth-street solver inherits the source schedule.

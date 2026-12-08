@@ -51,6 +51,7 @@ inline void save_rank_checkpoint(
                    {"spot", s.spec.original},
                    {"precision", rank_table_precision},
                    {"method", s.method},
+                   {"player_updates", s.player_updates},
                    {"share_river_regrets", s.share_river_regrets},
                    {"iterations", s.iterations},
                    {"information_sets", s.information_sets},
@@ -127,6 +128,9 @@ inline uint64_t load_rank_checkpoint(
                 (allow_precision_widening && precision == "float32" && sizeof(RankTableReal) == 8),
             "Native checkpoint precision mismatch; only explicit float32-to-float64 widening is "
             "supported");
+    const std::string schedule = h.value("player_updates", std::string("simultaneous"));
+    require(schedule == "simultaneous" || schedule == "alternating",
+            "Invalid checkpoint player schedule");
     require(h.at("spot") == s.spec.original && h.at("method") == s.method &&
                 h.at("share_river_regrets") == s.share_river_regrets,
             "Native resume spot/method/regret layout mismatch");
@@ -183,6 +187,7 @@ inline uint64_t load_rank_checkpoint(
     // after complete framing, semantic and checksum validation.
     if (resolver_state)
         *resolver_state = h.at("resolver");
+    s.set_player_updates(schedule);
     s.iterations = h.at("iterations");
     return expected;
 }

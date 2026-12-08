@@ -72,12 +72,11 @@ def test_input_and_plan(client):
 def test_quality_and_browser(client, solved):
     q = solved["result"]["quality"]
     assert solved["status"] == "ready"
-    # Float32 training can shift the profile slightly; independent BR/physical
-    # guards retain their strict double-value tolerances.
-    tolerance = 2e-6 if solved["result"]["precision"] == "float32" else 1e-10
-    assert solved["result"]["source_quality"]["value_seat0"] == pytest.approx(
-        -9.009326984264206, rel=0, abs=tolerance
-    )
+    assert solved["result"]["player_updates"] == "alternating"
+    # Each information-respecting best response bounds the played profile.
+    source = solved["result"]["source_quality"]
+    assert -source["best_response_values"][1] <= source["value_seat0"] + 1e-10
+    assert source["value_seat0"] <= source["best_response_values"][0] + 1e-10
     assert q["exploitability_percent_starting_pot"] < 1
     assert solved["can_resume"]
     history = ""
@@ -149,8 +148,8 @@ def test_resume_is_new_immutable_job(client, solved):
     assert response.status_code == 200, response.text
     continued = wait_job(client, response.json()["id"])
     assert continued["id"] != solved["id"]
-    assert continued["result"]["starting_iterations"] == 50
-    assert continued["result"]["iterations"] == 51
+    assert continued["result"]["starting_iterations"] == solved["result"]["iterations"]
+    assert continued["result"]["iterations"] == solved["result"]["iterations"] + 1
     assert hashlib.sha256(source.read_bytes()).hexdigest() == before
 
 
@@ -236,7 +235,7 @@ def test_stop_preserves_last_complete_iteration(client, tmp_path):
     path = tmp_path / "request.json"
     path.write_text(json.dumps(native))
     subprocess.run(
-        [str(ROOT / "build/razz-engine"), "solve", str(path)],
+        [str(jobs.ENGINE), "solve", str(path)],
         check=True,
         capture_output=True,
         timeout=60,

@@ -747,6 +747,7 @@ inline std::unique_ptr<RankPracticePack> load_rank_pack(
     auto p = std::make_unique<RankPracticePack>(header.at("spot"), header.at("method"),
                                                 header.at("share_river_regrets"), memory, check);
     auto &s = *p->solver;
+    s.set_player_updates(header.value("player_updates", std::string("simultaneous")));
     require(header.at("probability_elements") == s.cells - s.information_sets &&
                 header.at("coverage_bytes") == (s.information_sets + 7) / 8 &&
                 header.at("layout_checksum") == rank_layout_checksum(s),
@@ -963,6 +964,7 @@ inline json write_rank_policy(RankFifthSolver &source, const json &r, const json
               {"game", source.spec.original.at("game")},
               {"spot", source.spec.original},
               {"method", source.method},
+              {"player_updates", source.player_updates},
               {"share_river_regrets", source.share_river_regrets},
               {"iterations", source.iterations},
               {"probability_denominator", 65535},

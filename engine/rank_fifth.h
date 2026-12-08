@@ -234,6 +234,13 @@ struct RankFifthSolver {
     std::vector<Block> blocks;
     std::vector<RankTableReal> regret, average, delta, average_weight;
     std::string update_mode = "serial";
+    std::string player_updates = "simultaneous";
+    int staged_player = -1;
+    double staged_positive = 1, staged_negative = 1;
+    void set_player_updates(const std::string &mode) {
+        require(mode == "simultaneous" || mode == "alternating", "Unknown player update schedule");
+        player_updates = mode;
+    }
     std::vector<double> update_policy_cache;
     bool phase_timing = false;
     std::function<std::vector<double>(const Block &)> played_policy;
@@ -752,6 +759,7 @@ struct RankFifthSolver {
                     const std::array<std::vector<double>, 2> &posterior, size_t memory_mb)
         : spec(source.spec), rules(source.rules), trees(source.trees), method(source.method),
           share_river_regrets(false), check(source.check) {
+        player_updates = source.player_updates;
         require(context < source.contexts.size() && root < source.trees[0].size(),
                 "Invalid sixth subtree");
         root_ctx = 0;
@@ -861,7 +869,14 @@ struct RankFifthSolver {
             double total = 0;
             size_t base = mean ? b.offset + h * a : b.regret_offset + regret_group(b, h) * a;
             for (size_t k = 0; k < a; ++k) {
-                p[h * a + k] = std::max(0., double(mean ? average[base + k] : regret[base + k]));
+                double value = mean ? average[base + k] : regret[base + k];
+                if (!mean && t.actor == staged_player) {
+                    double next = double(regret[base + k]) + double(delta[base + k]);
+                    // Match the precision and discount of an actual first-player commit.
+                    value = RankTableReal(next * (next >= 0 ? staged_positive : staged_negative));
+                    require(rank_table_finite(RankTableReal(value)), "Native CFR numeric overflow");
+                }
+                p[h * a + k] = std::max(0., value);
                 total += p[h * a + k];
             }
             for (size_t k = 0; k < a; ++k)
@@ -1039,15 +1054,28 @@ struct RankFifthSolver {
         clear_staged();
         if (timed)
             clear_seconds = since(phase);
-        for (int p = 0; p < 2; ++p) {
-            active_profile = profiling ? &training_profile[p] : nullptr;
-            if (timed)
-                phase = Clock::now();
-            train(p, root_context(), root_node, spec.prior[p], spec.prior[1 - p],
-                  1 / normalization);
-            if (timed)
-                training_seconds[p] = since(phase);
+        const double t = double(iterations + 1), power = std::pow(t, 1.5);
+        staged_positive = method == "dcfr" ? power / (power + 1) : 1;
+        staged_negative = method == "dcfr" ? .5 : 1;
+        try {
+            for (int p = 0; p < 2; ++p) {
+                // The second traversal sees P0's staged update. Persistent tables
+                // remain untouched until both traversals and validation succeed.
+                staged_player = player_updates == "alternating" && p == 1 ? 0 : -1;
+                active_profile = profiling ? &training_profile[p] : nullptr;
+                if (timed)
+                    phase = Clock::now();
+                train(p, root_context(), root_node, spec.prior[p], spec.prior[1 - p],
+                      1 / normalization);
+                if (timed)
+                    training_seconds[p] = since(phase);
+            }
+        } catch (...) {
+            staged_player = -1;
+            active_profile = nullptr;
+            throw;
         }
+        staged_player = -1;
         active_profile = nullptr;
         commit_staged();
     }
@@ -1275,6 +1303,7 @@ struct RankFifthSolver {
     json summary() {
         uint64_t cache = update_mode == "parallel_cached" ? regret_cells * sizeof(double) : 0;
         return {{"update_mode", update_mode},
+                {"player_updates", player_updates},
                 {"update_cache_bytes", cache},
                 {"threads", thread_count},
                 {"precision", rank_table_precision},

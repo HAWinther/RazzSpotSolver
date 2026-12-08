@@ -73,6 +73,7 @@ json solve(const json &request, bool plan) {
     write_atomic(output + ".progress.json", {{"state", "building_tree"}, {"iterations", 0}});
     RankFifthSolver solver(request.at("spot"), "dcfr", memory, 200000000, check, plan, true);
     solver.set_threads(threads);
+    solver.set_player_updates(request.value("player_updates", std::string("alternating")));
     solver.set_update_mode(request.value("update_mode", std::string("parallel_cached")), memory,
                            plan);
     if (plan) {
@@ -85,6 +86,9 @@ json solve(const json &request, bool plan) {
     }
     if (!resume.empty())
         load_rank_checkpoint(solver, resume, check);
+    if (request.contains("player_updates"))
+        require(solver.player_updates == request["player_updates"],
+                "Resume player update schedule mismatch");
     const uint64_t starting = solver.iterations;
     json quality = nullptr, local_quality = nullptr, curve = json::array();
     auto targets_met = [&](const json &q, const json &local) {
