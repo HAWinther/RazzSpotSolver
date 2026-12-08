@@ -168,3 +168,15 @@ Only graded choices exceeding that tolerance receive a mistake banner. Mixed
 choices inside tolerance are allowed; ungraded comparisons show measured EVs
 without a right/wrong claim. Frequencies map by action name, not row position.
 No solve, range, checkpoint or backend API semantics change in this UI update.
+
+## Traversal buffer ownership
+
+Training and best-response recursion fill caller-owned outputs, with reusable
+per-thread frames for policy, changed-player reach and child values. Unchanged
+reach vectors are borrowed for the duration of a child call. Heap-owned frames
+survive growth of the frame list; a depth lease unwinds on every exception.
+Chance workers keep independent scratch and preserve the original reduction
+order. Terminal workspaces also belong to the current thread, reset their
+contents for every call and do not escape the callback-free contraction.
+Retained capacity may slightly increase peak memory; it does not change the
+float64 tables, DCFR rules, exact chance, card removal or checkpoint formats.

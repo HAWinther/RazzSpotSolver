@@ -54,3 +54,9 @@ Build/type checks and 2 targeted browser workflows pass. Native solver unchanged
 Library: Refresh updates progress in place; Continue iterations resumes directly
 from the saved checkpoint using its existing budget. Original result preserved.
 Build/type check and 3 targeted browser checks pass, including real 3->6 resume.
+
+2026-12-08 buffer reuse: complete full-range cap-one fifth solve median
+12.43s -> 11.25s (9.5% less time), including policy export/measurement.
+Same 50 sweeps, 0.8517908824% pot gap and byte-identical policies. Slightly more
+scratch RAM (~3 MiB). Not a cap-four timing claim. 74 existing + 1 new native
+regression pass; cancellation harness also passes address/UB sanitizers.

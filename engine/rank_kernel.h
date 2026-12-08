@@ -187,14 +187,19 @@ struct RankKernel {
     }
     // This is a linear payoff contraction, not a strategy/history merge.
     // Equal rank-count rows/columns differ only by their hole factorial.
-    std::vector<double> grouped_reach(int opponent, const std::vector<double> &reach) const {
+    void grouped_reach_into(int opponent, const std::vector<double> &reach,
+                            std::vector<double> &r) const {
         require(reach.size() == types[opponent].size(), "Rank range vector size mismatch");
-        std::vector<double> r(representatives[opponent].size());
+        r.assign(representatives[opponent].size(), 0);
         for (size_t j = 0; j < reach.size(); ++j) {
             require(std::isfinite(reach[j]) && reach[j] >= 0,
                     "Range reach must be finite and nonnegative");
             r[group[opponent][j]] += scale[opponent][j] * reach[j];
         }
+    }
+    std::vector<double> grouped_reach(int opponent, const std::vector<double> &reach) const {
+        std::vector<double> r;
+        grouped_reach_into(opponent, reach, r);
         return r;
     }
     Aggregate aggregate_groups(int opponent, const std::vector<double> &reach) const {
@@ -206,13 +211,16 @@ struct RankKernel {
     Aggregate aggregate(int opponent, const std::vector<double> &reach) const {
         return aggregate_groups(opponent, grouped_reach(opponent, reach));
     }
-    void expand_values(int player, std::vector<double> &values) const {
-        std::vector<double> v;
-        v.reserve(representatives[player].size());
-        for (size_t h : representatives[player])
-            v.push_back(values[h]);
+    void expand_values(int player, std::vector<double> &values, std::vector<double> &v) const {
+        v.resize(representatives[player].size());
+        for (size_t g = 0; g < v.size(); ++g)
+            v[g] = values[representatives[player][g]];
         for (size_t h = 0; h < values.size(); ++h)
             values[h] = scale[player][h] * v[group[player][h]];
+    }
+    void expand_values(int player, std::vector<double> &values) const {
+        std::vector<double> v;
+        expand_values(player, values, v);
     }
     std::vector<double> masses(int player, const std::vector<double> &opponent_reach) const {
         auto a = aggregate(1 - player, opponent_reach);
@@ -224,19 +232,35 @@ struct RankKernel {
     }
     std::vector<double> terminal(int player, const std::vector<double> &opponent_reach,
                                  const std::array<int, 2> &paid, int folded = -1) const {
-        auto reach = grouped_reach(1 - player, opponent_reach);
+        std::vector<double> values;
+        terminal_into(player, opponent_reach, paid, folded, values);
+        return values;
+    }
+    void terminal_into(int player, const std::vector<double> &opponent_reach,
+                       const std::array<int, 2> &paid, int folded,
+                       std::vector<double> &values) const {
+        // No recursive calls or callbacks occur inside a terminal contraction.
+        // Reset contents each call; capacities survive across terminals on this thread.
+        struct Scratch {
+            std::vector<double> reach, representatives;
+            std::vector<uint16_t> touched;
+        };
+        static thread_local Scratch scratch;
+        auto &reach = scratch.reach;
+        auto &touched = scratch.touched;
+        touched.clear();
+        grouped_reach_into(1 - player, opponent_reach, reach);
         auto total = aggregate_groups(1 - player, reach);
-        std::vector<double> values(types[player].size());
+        values.resize(types[player].size());
         double pot = paid[0] + paid[1];
         if (folded >= 0) {
             double utility = folded == player ? -double(paid[player]) : double(paid[1 - player]);
             for (size_t i : representatives[player])
                 values[i] = utility * query(total, types[player][i]);
-            expand_values(player, values);
-            return values;
+            expand_values(player, values, scratch.representatives);
+            return;
         }
         Aggregate wins{}, ties{};
-        std::vector<uint16_t> touched;
         size_t cursor = 0, own = 0;
         auto &opponent = types[1 - player];
         auto &sorted = order[1 - player];
@@ -268,8 +292,7 @@ struct RankKernel {
             }
             touched.clear();
         }
-        expand_values(player, values);
-        return values;
+        expand_values(player, values, scratch.representatives);
     }
     static double direct(const RankPrivate &a, const RankPrivate &b, const std::array<int, 13> &n) {
         double value = 1;

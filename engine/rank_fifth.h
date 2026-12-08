@@ -19,6 +19,36 @@ inline constexpr const char *rank_table_precision = "float64";
 inline bool rank_table_finite(double x) {
     return std::isfinite(x) && std::abs(x) <= std::numeric_limits<RankTableReal>::max();
 }
+// Each recursion level owns its buffers; worker threads never share scratch state.
+// Heap-owned frames remain stable when a deeper traversal grows the frame list.
+struct RankTraversalFrame {
+    std::vector<double> pi, own, opp, own7, opp7, river;
+    std::array<std::vector<double>, 3> values;
+    std::vector<size_t> choice;
+};
+struct RankTraversalScratch {
+    std::vector<std::unique_ptr<RankTraversalFrame>> frames;
+    size_t depth = 0;
+};
+struct RankTraversalLease {
+    RankTraversalScratch &scratch;
+    RankTraversalFrame &frame;
+    static RankTraversalScratch &local() {
+        static thread_local RankTraversalScratch scratch;
+        return scratch;
+    }
+    static RankTraversalFrame &acquire(RankTraversalScratch &scratch) {
+        if (scratch.depth == scratch.frames.size())
+            scratch.frames.push_back(std::make_unique<RankTraversalFrame>());
+        return *scratch.frames[scratch.depth++];
+    }
+    RankTraversalLease() : scratch(local()), frame(acquire(scratch)) {}
+    ~RankTraversalLease() {
+        --scratch.depth;
+    }
+    RankTraversalLease(const RankTraversalLease &) = delete;
+    RankTraversalLease &operator=(const RankTraversalLease &) = delete;
+};
 struct RankTraversalProfile {
     uint64_t nodes = 0, terminals = 0, showdowns = 0, zero_opponent_nodes = 0,
              zero_opponent_terminals = 0, both_zero_nodes = 0, own_zero_opponent_live_nodes = 0;
@@ -819,12 +849,14 @@ struct RankFifthSolver {
                    ? contexts[b.context].representative[node(b.context, b.node).actor][g]
                    : g;
     }
-    std::vector<double> policy(const Block &b, bool mean) const {
-        if (mean && played_policy)
-            return played_policy(b);
+    void policy_into(const Block &b, bool mean, std::vector<double> &p) const {
+        if (mean && played_policy) {
+            p = played_policy(b);
+            return;
+        }
         auto &t = node(b.context, b.node);
         size_t a = t.actions.size();
-        std::vector<double> p(b.n * a);
+        p.resize(b.n * a);
         for (size_t h = 0; h < b.n; ++h) {
             double total = 0;
             size_t base = mean ? b.offset + h * a : b.regret_offset + regret_group(b, h) * a;
@@ -835,18 +867,33 @@ struct RankFifthSolver {
             for (size_t k = 0; k < a; ++k)
                 p[h * a + k] = total > 0 ? p[h * a + k] / total : 1. / a;
         }
+    }
+    std::vector<double> policy(const Block &b, bool mean) const {
+        std::vector<double> p;
+        policy_into(b, mean, p);
         return p;
+    }
+    void expand_into(const std::vector<double> &v, int context, int player,
+                     std::vector<double> &r) const {
+        const auto &types = contexts[context].seventh->types[player];
+        r.resize(types.size());
+        for (size_t h = 0; h < types.size(); ++h)
+            r[h] = v[types[h].hole_index];
     }
     std::vector<double> expand(const std::vector<double> &v, int context, int player) const {
         std::vector<double> r;
-        for (auto &t : contexts[context].seventh->types[player])
-            r.push_back(v[t.hole_index]);
+        expand_into(v, context, player, r);
         return r;
     }
-    std::vector<double> collapse(const std::vector<double> &v, int context, int player) const {
-        std::vector<double> r(spec.holes[player].size());
+    void collapse_into(const std::vector<double> &v, int context, int player,
+                       std::vector<double> &r) const {
+        r.assign(spec.holes[player].size(), 0);
         for (size_t t = 0; t < v.size(); ++t)
             r[contexts[context].seventh->types[player][t].hole_index] += v[t];
+    }
+    std::vector<double> collapse(const std::vector<double> &v, int context, int player) const {
+        std::vector<double> r;
+        collapse_into(v, context, player, r);
         return r;
     }
     double private_denominator() const {
@@ -861,35 +908,52 @@ struct RankFifthSolver {
                 return true;
         return false;
     }
-    std::vector<double> terminal_values(int player, int context, const Tree &t,
-                                        const std::vector<double> &opp) {
+    void terminal_values_into(int player, int context, const Tree &t,
+                              const std::vector<double> &opp, std::vector<double> &v) {
         auto begin = active_profile ? Clock::now() : Clock::time_point{};
-        auto v = kernel(context, t.street).terminal(player, opp, t.paid, t.folded);
+        kernel(context, t.street).terminal_into(player, opp, t.paid, t.folded, v);
         if (active_profile)
             active_profile->terminal_seconds += since(begin);
-        return v;
     }
     std::vector<double> train(int player, int context, size_t id, const std::vector<double> &own,
                               const std::vector<double> &opp, double factor, bool own_live = true,
                               bool opponent_live = true) {
+        std::vector<double> result;
+        train_into(player, context, id, own, opp, factor, own_live, opponent_live, result);
+        return result;
+    }
+    void train_into(int player, int context, size_t id, const std::vector<double> &own,
+                    const std::vector<double> &opp, double factor, bool own_live,
+                    bool opponent_live, std::vector<double> &result) {
         tick();
         auto &t = node(context, id);
         if (active_profile)
             active_profile->visit(t.street, t.terminal, t.folded, own.size(), own_live,
                                   opponent_live);
         if (t.terminal) {
-            auto v = terminal_values(player, context, t, opp);
-            for (double &x : v)
+            terminal_values_into(player, context, t, opp, result);
+            for (double &x : result)
                 x *= factor;
-            return v;
+            return;
         }
         auto &b = block(context, id);
-        auto pi = policy(b, false);
+        RankTraversalLease lease;
+        auto &frame = lease.frame;
+        auto &pi = frame.pi;
+        policy_into(b, false, pi);
         size_t actions = t.actions.size();
-        std::vector<std::vector<double>> values;
-        std::vector<double> result(own.size());
+        auto &values = frame.values;
+        result.assign(own.size(), 0);
         for (size_t a = 0; a < actions; ++a) {
-            auto next_own = own, next_opp = opp;
+            // Only the acting player's reach changes; the other input stays borrowed.
+            auto &next_own = frame.own;
+            auto &next_opp = frame.opp;
+            if (t.actor == player)
+                next_own.assign(own.begin(), own.end());
+            else
+                next_opp.assign(opp.begin(), opp.end());
+            const auto &child_own = t.actor == player ? next_own : own;
+            const auto &child_opp = t.actor == player ? opp : next_opp;
             bool next_own_live = own_live, next_opponent_live = opponent_live;
             if (t.actor == player) {
                 if (profiling)
@@ -911,28 +975,28 @@ struct RankFifthSolver {
                 }
             }
             size_t child = t.children[a];
-            std::vector<double> v;
+            auto &v = values[a];
             if (t.street == 5 && node(context, child).street == 6) {
                 v = sum_contexts(own.size(), [&](size_t c) {
-                    return train(player, int(c), child, next_own, next_opp,
+                    return train(player, int(c), child, child_own, child_opp,
                                  factor * contexts[c].factor,
-                                 profiling ? has_support(next_own, player, int(c), 6) : true,
-                                 profiling ? has_support(next_opp, 1 - player, int(c), 6) : true);
+                                 profiling ? has_support(child_own, player, int(c), 6) : true,
+                                 profiling ? has_support(child_opp, 1 - player, int(c), 6) : true);
                 });
             } else if (t.street == 6 && node(context, child).street == 7) {
-                auto own7 = expand(next_own, context, player),
-                     opp7 = expand(next_opp, context, 1 - player);
-                v = collapse(train(player, context, child, own7, opp7,
-                                   factor / private_denominator(),
-                                   profiling ? has_support(own7, player, context, 7) : true,
-                                   profiling ? has_support(opp7, 1 - player, context, 7) : true),
-                             context, player);
+                expand_into(child_own, context, player, frame.own7);
+                expand_into(child_opp, context, 1 - player, frame.opp7);
+                train_into(player, context, child, frame.own7, frame.opp7,
+                           factor / private_denominator(),
+                           profiling ? has_support(frame.own7, player, context, 7) : true,
+                           profiling ? has_support(frame.opp7, 1 - player, context, 7) : true,
+                           frame.river);
+                collapse_into(frame.river, context, player, v);
             } else
-                v = train(player, context, child, next_own, next_opp, factor, next_own_live,
-                          next_opponent_live);
+                train_into(player, context, child, child_own, child_opp, factor, next_own_live,
+                           next_opponent_live, v);
             for (size_t h = 0; h < result.size(); ++h)
                 result[h] += v[h] * (t.actor == player ? pi[h * actions + a] : 1.);
-            values.push_back(std::move(v));
         }
         if (t.actor == player) {
             auto &marginal = context < 0 ? root_marginal[player]
@@ -948,7 +1012,6 @@ struct RankFifthSolver {
                             prior[h] * (values[a][h] - result[h]);
             }
         }
-        return result;
     }
     void clear_staged() {
         if (update_mode == "serial") {
@@ -1094,6 +1157,13 @@ struct RankFifthSolver {
     }
     std::vector<double> evaluate(int player, int context, size_t id, const std::vector<double> &opp,
                                  double factor, bool response, bool opponent_live = true) {
+        std::vector<double> result;
+        evaluate_into(player, context, id, opp, factor, response, opponent_live, result);
+        return result;
+    }
+    void evaluate_into(int player, int context, size_t id, const std::vector<double> &opp,
+                       double factor, bool response, bool opponent_live,
+                       std::vector<double> &result) {
         tick();
         auto &t = node(context, id);
         if (active_profile)
@@ -1101,20 +1171,27 @@ struct RankFifthSolver {
                                   kernel(context, t.street).types[player].size(), true,
                                   opponent_live);
         if (t.terminal) {
-            auto v = terminal_values(player, context, t, opp);
-            for (double &x : v)
+            terminal_values_into(player, context, t, opp, result);
+            for (double &x : result)
                 x *= factor;
-            return v;
+            return;
         }
         auto &b = block(context, id);
-        auto pi = policy(b, true);
+        RankTraversalLease lease;
+        auto &frame = lease.frame;
+        auto &pi = frame.pi;
+        policy_into(b, true, pi);
         size_t actions = t.actions.size();
         size_t n = kernel(context, t.street).types[player].size();
-        std::vector<double> result(
-            n, response && t.actor == player ? -std::numeric_limits<double>::infinity() : 0);
-        std::vector<size_t> choice(response_observer && response && t.actor == player ? n : 0);
+        result.assign(n,
+                      response && t.actor == player ? -std::numeric_limits<double>::infinity() : 0);
+        auto &choice = frame.choice;
+        choice.assign(response_observer && response && t.actor == player ? n : 0, 0);
         for (size_t a = 0; a < actions; ++a) {
-            auto next = opp;
+            auto &next = frame.opp;
+            if (t.actor != player)
+                next.assign(opp.begin(), opp.end());
+            const auto &child_opp = t.actor != player ? next : opp;
             bool next_live = opponent_live;
             if (t.actor != player) {
                 if (profiling)
@@ -1127,21 +1204,22 @@ struct RankFifthSolver {
                 }
             }
             size_t child = t.children[a];
-            std::vector<double> v;
+            auto &v = frame.values[0];
             if (t.street == 5 && node(context, child).street == 6) {
                 v = sum_contexts(n, [&](size_t c) {
-                    return evaluate(player, int(c), child, next, factor * contexts[c].factor,
-                                    response,
-                                    profiling ? has_support(next, 1 - player, int(c), 6) : true);
+                    return evaluate(
+                        player, int(c), child, child_opp, factor * contexts[c].factor, response,
+                        profiling ? has_support(child_opp, 1 - player, int(c), 6) : true);
                 });
             } else if (t.street == 6 && node(context, child).street == 7) {
-                auto opp7 = expand(next, context, 1 - player);
-                v = collapse(evaluate(player, context, child, opp7, factor / private_denominator(),
-                                      response,
-                                      profiling ? has_support(opp7, 1 - player, context, 7) : true),
-                             context, player);
+                expand_into(child_opp, context, 1 - player, frame.opp7);
+                evaluate_into(player, context, child, frame.opp7, factor / private_denominator(),
+                              response,
+                              profiling ? has_support(frame.opp7, 1 - player, context, 7) : true,
+                              frame.river);
+                collapse_into(frame.river, context, player, v);
             } else
-                v = evaluate(player, context, child, next, factor, response, next_live);
+                evaluate_into(player, context, child, child_opp, factor, response, next_live, v);
             for (size_t h = 0; h < n; ++h) {
                 if (t.actor == player && response) {
                     if (v[h] > result[h]) {
@@ -1155,7 +1233,6 @@ struct RankFifthSolver {
         }
         if (!choice.empty())
             response_observer(b, choice);
-        return result;
     }
     json quality() {
         bool timed = profiling || phase_timing;

@@ -310,3 +310,81 @@ request spot/options matched the saved job, the new checkpoint remained usable,
 and the original policy checksum and iteration count were unchanged. Refresh
 preserved a browser page marker and stayed in Library. Tests used an isolated
 temporary workspace. No backend or solver math changed.
+
+
+## 2026-12-08 — Reuse traversal buffers
+
+Training and exact evaluation now fill caller-owned result vectors and reuse
+policy, reach, action-value and private-seventh expansion buffers by recursion
+depth. The unchanged player's reach is borrowed instead of copied. Each worker
+owns its own scratch; heap-owned frames remain stable as recursion grows. RAII
+releases frame depth on cancellation or observer exceptions. Terminal grouping,
+representative values and tie-index vectors also retain capacity between calls.
+Their arithmetic, card-removal corrections and reduction order are unchanged.
+Public value-returning wrappers remain available. No checkpoint/policy format,
+precision, solve target or game-tree change was made.
+
+Baseline is the previously shipped Release engine at 310a13f, already using
+float64 DCFR, cached parallel updates and native chance threads. No comparison
+against an unoptimised serial implementation is used.
+
+### Complete solve including policy export and exact played-policy measurement
+
+Full 52-card K78/269 fifth-street game, uniform 91x91 physical-combination
+ranges, pot 18, big bet 8, cap ONE, eight threads, target 1% pot, check every
+25 sweeps, policy-only output. Four sequential runs in baseline/new/new/baseline
+order, on this 16 GiB Mac. Native elapsed time includes construction, training,
+quality checks and policy export; it excludes Python launch/hash overhead.
+
+| Version | Run 1 (s) | Run 2 (s) | Median (s) |
+| --- | ---: | ---: | ---: |
+| Before | 12.082 | 12.782 | 12.432 |
+| Buffer reuse | 11.015 | 11.495 | 11.255 |
+
+Median total time falls **9.47%** (1.105x throughput).
+All four runs stop at 50 iterations with exactly the same convergence-curve
+quality objects and played gap **0.8517908823982475% pot**. The exported policy
+files have identical SHA256, including their complete encoded payloads:
+06ad10b7ebe3a6468723cfc6dde477fc3a34e4cf9c410c0c0e23763a3841eec2.
+Peak RSS was 400.68-401.35 MiB before and 404.08-404.54 MiB after; retained
+scratch slightly increases memory. This is one layout and cap one, NOT a new
+full-range cap-four speed claim or a general confidence interval.
+
+### Traversal measurements
+
+Full ranges: fifth has cap one, sixth/seventh have cap four. Boards K78/269
+or K78J/269Q. Balanced baseline/new/new/baseline runs; medians exclude the first
+iteration. Fifth uses 5 timed sweeps, sixth 30 and seventh 500. Allocation counts
+come from a separate extra iteration after timing, with the same operator-new
+counter in both builds. This counts allocations, not allocated bytes.
+All six configurations have identical complete-table hashes and exact quality.
+
+| Street / threads | Before ms/iteration | After ms/iteration | Time reduction |
+| --- | ---: | ---: | ---: |
+| full5-t1 | 801.661 | 743.301 | 7.28% |
+| full5-t8 | 178.512 | 175.886 | 1.47% |
+| full6-t1 | 14.571 | 13.773 | 5.48% |
+| full6-t8 | 14.192 | 13.185 | 7.09% |
+| full7-t1 | 1.546 | 1.456 | 5.86% |
+| full7-t8 | 2.205 | 2.105 | 4.53% |
+
+The eight-thread fifth result is noisy (new run medians 184.715 and 167.057ms),
+so its 1.47% aggregate iteration reduction is not a reliable standalone speed
+claim. Complete-solve results above are the practical measurement. On one
+thread, fifth allocations drop 315,494 -> 1,022 and sixth 4,304 -> 2 per sweep.
+Removing almost all allocations gives a modest time gain: arithmetic remains
+the dominant work. No more buffer tuning is proposed in this pass.
+
+Validation: all 74 existing Python/native/product tests pass on the final code;
+the new scratch-lifetime regression passes separately (75 tests total). It
+checks cancellation inside recursion, unchanged committed tables, observer
+exceptions, resumed traversal equality and reuse by a differently sized game,
+with one and three workers. The same harness passes with address and undefined
+behavior sanitizers. Production Release build and git diff --check pass.
+No browser code changed. User library and research studies were untouched.
+
+Raw benchmark requests/results, comparison harness and scripts are retained
+under workspace/benchmarks/2026-12-08-traversal-buffers (excluded from Git).
+Source baseline and comparison binaries remain in /private/tmp/razz-buffer-benchmark.
+Next worthwhile performance investigation: profile terminal payoff arithmetic;
+this buffer-only change does not establish a large algorithmic speedup.
