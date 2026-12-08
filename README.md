@@ -133,9 +133,13 @@ marked as mistakes; insufficiently accurate solutions remain ungraded.
 
 Library has a Refresh button that updates progress without reloading the page.
 Progress also updates automatically every two seconds. Continue iterations
-resumes a saved checkpoint directly in Library, using the same boards, ranges,
-iteration/time limits and accuracy target. Iterations are additional to those
-already saved. The continued run keeps a new checkpoint and result; the original
+opens budget controls directly in Library: maximum additional iterations,
+accuracy target (% of starting pot), and time budget. For a spot already meeting
+its target, the suggested new target is half its measured gap. A target already
+met displays a warning: continuation can stop at the next accuracy check.
+Iterations are an additional maximum, not a fixed promise; the solver also
+stops at the accuracy or time limit. Boards, ranges, threads and memory budget
+stay unchanged. The continued run keeps a new checkpoint and result; the original
 strategy remains available. Continuation requires a saved resumable checkpoint.
 
 ## Numerical precision

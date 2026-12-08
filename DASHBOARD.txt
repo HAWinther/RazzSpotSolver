@@ -67,3 +67,8 @@ Exact values/chance/BR remain float64. Larger weighted 91x91 cap-two fifth:
 and <1% pot. No consistent speedup claimed. Old float64 checkpoints continue
 via the built companion; user saves preserved. 77 native/product tests and
 14 browser tests pass, plus 17 float32 physical-reference checks.
+
+Library continuation now exposes maximum additional iterations, accuracy target
+and time budget inline. Completed spots suggest a tighter target; already-met
+targets warn about early stopping. Type-check/build and 2 real browser tests pass,
+including an actual 50-extra-sweep continuation. No solver/backend changes.

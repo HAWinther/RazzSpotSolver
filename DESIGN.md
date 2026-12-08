@@ -192,3 +192,14 @@ training allocation; full validation remains in the original checkpoint loader.
 Float32 resumes stay in the primary executable. No precision conversion occurs.
 RAZZ_FLOAT32=OFF builds a float64-only primary executable. Policy format and
 policy interchange remain independent of training-table precision.
+
+## Library continuation controls
+
+The continuation form edits only additional iteration limit, target pot fraction
+and time budget. Already-solved entries suggest half their measured gap; partial
+entries keep the prior target. Percentage inputs are converted to fractions once
+and validated against backend limits. A warning explains already-met targets.
+The API still receives the saved spot and source checkpoint ID, keeps a new
+checkpoint, and creates a separate result. No new stopping mode or native
+arithmetic is introduced: target/time limits can stop before the selected
+maximum additional iterations, with native quality checks every 25 total sweeps.

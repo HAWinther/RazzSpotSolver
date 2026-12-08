@@ -464,3 +464,26 @@ Disposable benchmark policies are deleted after recording hashes/readbacks;
 existing user solves are untouched. No new full-hand research was run.
 Next: if further performance work is wanted, test the full cap-four fifth
 case on the node; the Mac measurements justify RAM savings, not a speed claim.
+
+
+## 2026-12-08 — Inline continuation budgets and tighter targets
+
+Continue iterations now opens a Library form with maximum additional iterations,
+accuracy target (% of pot), and a time budget. For a completed target, the form
+suggests half the measured gap (also below the previous target); unfinished
+solves retain their current target. It warns when the chosen target is already
+met and explains the native 25-iteration checkpoints and early stopping rules.
+Inputs are validated before submitting; correcting a field clears its error.
+Cancel sends no solve request. Original boards, ranges and other budgets remain
+unchanged; checkpoints and result immutability follow the existing pipeline.
+
+Validation: frontend type check and production build pass. Both targeted real-
+solver browser tests pass, then pass again after the validation-message polish.
+A partial solve resumes 3->10 with seven selected extra iterations and changed
+accuracy/time settings. An already-ready solve suggests a smaller target; an
+invalid zero target sends no POST. With a much tighter valid target, it actually
+adds 50 sweeps and stops at iteration_budget, rather than stopping after 25.
+Refresh, cancellation, unchanged original policy/checkpoint association and
+remaining in Library are checked. Form preview inspected. Native/backend code
+unchanged; the previous 77-native/14-browser pass is not claimed as a new full
+suite run. These tests use an isolated workspace, not the user's saved solves.

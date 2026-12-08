@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import RangeEditor from "./RangeEditor";
 import Strategy from "./Strategy";
 import Practice from "./Practice";
+import ContinueSolve from "./ContinueSolve";
 import HandEntry from "./HandEntry";
 import RiverRangeEditor from "./RiverRangeEditor";
 import RootEntry from "./RootEntry";
@@ -98,7 +99,7 @@ function App() {
     setSelected(j.id);
     setTab("Library");
   }
-  async function continueIterations(source: Job) {
+  async function continueIterations(source: Job, continuation: Options) {
     setBusy(true);
     setError("");
     try {
@@ -106,13 +107,15 @@ function App() {
         title: `${source.title.slice(0, 110)} continued`,
         range_note: source.range_note || manualRangeNote,
         spot: source.spot,
-        options: { ...source.options, keep_checkpoint: true },
+        options: continuation,
         resume_job: source.id,
       });
       showStartedJob(continued);
       await refresh();
+      return true;
     } catch (e) {
       setError((e as Error).message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -436,11 +439,11 @@ function App() {
                 Keep a resumable checkpoint (can use several GB)
               </label>
               <p className="subtle">
-                Policy-only storage and float32 training are the defaults.
-                Value and exact quality calculations stay float64. Full-range
+                Policy-only storage and float32 training are the defaults. Value
+                and exact quality calculations stay float64. Full-range
                 fifth-street solves still need several GiB RAM; use Estimate
-                resources for your spot. A stopped solve saves its last completed
-                iteration; incomplete strategies remain ungraded.
+                resources for your spot. A stopped solve saves its last
+                completed iteration; incomplete strategies remain ungraded.
               </p>
               <div className="row wrap">
                 <button disabled={busy} onClick={() => work("plan")}>
@@ -580,7 +583,8 @@ function App() {
                     Copy and edit spot
                   </button>
                   {j.can_resume && j.status !== "running" && (
-                    <button
+                    <ContinueSolve
+                      job={j}
                       disabled={
                         busy ||
                         jobs.some(
@@ -589,11 +593,8 @@ function App() {
                             job.status === "finalizing",
                         )
                       }
-                      onClick={() => continueIterations(j)}
-                      title={`Resume this checkpoint with up to ${j.options.iterations} more iterations and the same solve budget`}
-                    >
-                      Continue iterations
-                    </button>
+                      onContinue={(next) => continueIterations(j, next)}
+                    />
                   )}
                   {j.status === "running" ? (
                     <button
